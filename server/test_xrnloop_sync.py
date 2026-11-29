@@ -1,11 +1,11 @@
 # Copyright (C) 2026 the xrnrule authors
 #
-# This file is part of Loop Habit Tracker (the xrnloops fork). GPLv3 or later; see
-# xrnloops-sync.py for the notice.
-"""Tests for xrnloops-sync.py: Loop's rules (checked against uhabits-core's EntryListTest), the
+# This file is part of Loop Habit Tracker (the xrnloop fork). GPLv3 or later; see
+# xrnloop-sync.py for the notice.
+"""Tests for xrnloop-sync.py: Loop's rules (checked against uhabits-core's EntryListTest), the
 last-writer-wins store, and the HTTP layer.
 
-    python3 -m unittest server/test_xrnloops_sync.py     (from the repo root)
+    python3 -m unittest server/test_xrnloop_sync.py     (from the repo root)
 """
 import base64
 import concurrent.futures
@@ -33,7 +33,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-spec = importlib.util.spec_from_file_location("xrnloops_sync", os.path.join(HERE, "xrnloops-sync.py"))
+spec = importlib.util.spec_from_file_location("xrnloop_sync", os.path.join(HERE, "xrnloop-sync.py"))
 srv = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(srv)
 
@@ -460,7 +460,7 @@ class StoreTest(unittest.TestCase):
 
     def test_a_habit_write_keeps_the_fields_it_leaves_out(self):
         self.store.apply({"habits": [{"uuid": "h1", "mtime": 1, "data": {"name": "Read", "icon": "book", "timer": True}}]})
-        # xrnloops doesn't know icon and timer: an edit from it keeps them.
+        # xrnloop doesn't know icon and timer: an edit from it keeps them.
         self.store.apply({"habits": [{"uuid": "h1", "mtime": 2, "data": {"name": "Read more"}}]})
         data = self.store.changes(0)["habits"][0]["data"]
         self.assertEqual(("Read more", "book", True), (data["name"], data["icon"], data["timer"]))
@@ -468,10 +468,10 @@ class StoreTest(unittest.TestCase):
         self.assertEqual("Read more", result["rejected"]["habits"][0]["data"]["name"])
 
     def test_a_habits_step_is_kept_and_an_older_client_cant_wipe_it(self):
-        # xrnloops' number flick goes by it (2026-11-15).
+        # xrnloop's number flick goes by it (2026-11-15).
         self.store.apply({"habits": [{"uuid": "h1", "mtime": 1, "data": {"name": "Run", "type": 1, "step": 0.25}}]})
         self.assertEqual(0.25, self.store.changes(0)["habits"][0]["data"]["step"])
-        # xrnrule and an xrnloops from before don't know it: their edits keep it.
+        # xrnrule and an xrnloop from before don't know it: their edits keep it.
         self.store.apply({"habits": [{"uuid": "h1", "mtime": 2, "data": {"name": "Run more", "icon": "run"}}]})
         data = self.store.changes(0)["habits"][0]["data"]
         self.assertEqual(("Run more", 0.25), (data["name"], data["step"]))
@@ -583,7 +583,7 @@ class HttpTest(unittest.TestCase):
             return r.status, r.read().decode(), r.headers
 
     def test_health_and_static_need_no_login(self):
-        with urllib.request.urlopen(self.base + "/xrnloops/health") as r:
+        with urllib.request.urlopen(self.base + "/xrnloop/health") as r:
             self.assertEqual("ok", r.read().decode())
         with urllib.request.urlopen(self.base + "/") as r:
             self.assertIn("hi", r.read().decode())
@@ -656,7 +656,7 @@ class HttpTest(unittest.TestCase):
     def test_round_trip(self):
         body = {"habits": [{"uuid": "abc", "mtime": 1, "data": {"name": "Plank"}}],
                 "entries": [{"habit": "abc", "date": "2026-10-16", "value": YES_MANUAL, "mtime": 1}]}
-        status, text, _ = self.request("/xrnloops/api/changes", body)
+        status, text, _ = self.request("/xrnloop/api/changes", body)
         self.assertEqual(200, status)
         _, text, _ = self.request("/api/changes?since=0")
         feed = json.loads(text)
@@ -1001,7 +1001,7 @@ class HttpTest(unittest.TestCase):
         return "Basic " + base64.b64encode(f"alex:{password}".encode()).decode()
 
     def test_the_web_app_signs_in_with_a_cookie_scripts_cannot_read(self):
-        status, res = self.raw("POST", "/xrnloops/api/session", headers={"Authorization": self.basic(), "X-Xrn-Client": "web"})
+        status, res = self.raw("POST", "/xrnloop/api/session", headers={"Authorization": self.basic(), "X-Xrn-Client": "web"})
         self.assertEqual(200, status)
         set_cookie = res.getheader("Set-Cookie")
         for flag in ("HttpOnly", "Secure", "SameSite=Strict", "Path=/"):
@@ -1067,7 +1067,7 @@ class HttpTest(unittest.TestCase):
         # browser, a stolen one) went on signing in, here and on the hub, blocks and songs pages.
         expires = int(time.time()) + 8100
         mine, other = self.a_cookie(expires), self.a_cookie(expires + 1)
-        self.assertEqual(200, self.raw("DELETE", "/xrnloops/api/session", headers=self.as_web(mine))[0])
+        self.assertEqual(200, self.raw("DELETE", "/xrnloop/api/session", headers=self.as_web(mine))[0])
         self.assertEqual(401, self.raw("GET", "/api/changes?since=0", headers=self.as_web(mine))[0])
         self.assertEqual(200, self.raw("GET", "/api/changes?since=0", headers=self.as_web(other))[0])
         self.assertEqual(expires, self.read_list()[self.hash_of(mine)])
@@ -1123,7 +1123,7 @@ class HttpTest(unittest.TestCase):
                   "m.args = type('Args', (), {'users': sys.argv[2]})()\n"
                   "while not os.path.exists(sys.argv[4]): time.sleep(0.001)\n"
                   "for i in range(30): m.sign_out(f'{sys.argv[3]}-{i}.4000000000.x')\n")
-        others = [subprocess.Popen([sys.executable, "-c", script, os.path.join(HERE, "xrnloops-sync.py"),
+        others = [subprocess.Popen([sys.executable, "-c", script, os.path.join(HERE, "xrnloop-sync.py"),
                                     srv.args.users, f"server{n}", go]) for n in range(3)]
         time.sleep(0.3)
         open(go, "w").close()
@@ -1217,7 +1217,7 @@ class HttpTest(unittest.TestCase):
         os.replace(self.tokens_path() + ".test", self.tokens_path())
 
     @staticmethod
-    def a_token(services=("xrnloops",), user="alex"):
+    def a_token(services=("xrnloop",), user="alex"):
         """(a device token, its entry in the file)."""
         token_id = os.urandom(4).hex()
         secret = base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip("=")
@@ -1233,12 +1233,26 @@ class HttpTest(unittest.TestCase):
         token, entry = self.a_token()
         self.write_tokens([entry])
         body = json.dumps({"habits": [], "entries": []}).encode()
-        self.assertEqual(200, self.bearer(token, "203.0.113.120", "POST", "/xrnloops/api/changes", body,
+        self.assertEqual(200, self.bearer(token, "203.0.113.120", "POST", "/xrnloop/api/changes", body,
                                           **{"Content-Type": "application/json"}))
-        req = urllib.request.Request(self.base + "/xrnloops/api/changes?since=0", headers={"Authorization": f"Bearer {token}"})
+        req = urllib.request.Request(self.base + "/xrnloop/api/changes?since=0", headers={"Authorization": f"Bearer {token}"})
         with urllib.request.urlopen(req, timeout=10) as r:
             by_token = json.loads(r.read())
         self.assertEqual(json.loads(self.request("/api/changes?since=0")[1]), by_token, "alex's, as the password reads them")
+
+    def test_a_token_made_under_the_old_name_still_signs_in(self):
+        # The service was xrnloops until 2026-11-30, and the tokens made then name it so.
+        old, old_entry = self.a_token(services=("xrnloops", "xrnrule"))
+        both, both_entry = self.a_token(services=("xrnloops", "xrnloop"))
+        self.write_tokens([old_entry, both_entry])
+        for token in (old, both):
+            self.assertEqual(200, self.bearer(token, "203.0.113.131"))
+        seen = os.path.join(os.path.dirname(srv.args.users), "device-seen")
+        self.assertEqual(["xrnloop.json"], os.listdir(seen), "noted under the new name")
+        # Only the old name counts, not anything like it.
+        near, near_entry = self.a_token(services=("xrnloopsy", "xrnloo", "XRNLOOP"))
+        self.write_tokens([near_entry])
+        self.assertEqual(403, self.bearer(near, "203.0.113.131"))
 
     def test_a_token_for_other_services_is_refused_and_guessed_nothing(self):
         token, entry = self.a_token(services=("xrnrule", "xrnwal"))
@@ -1310,7 +1324,7 @@ class HttpTest(unittest.TestCase):
     def test_an_entry_not_as_it_should_be_signs_no_one_in(self):
         token, entry = self.a_token()
         for bad in (dict(entry, sha256="é" * 64), dict(entry, sha256=entry["sha256"].upper()),
-                    dict(entry, user="../alex"), dict(entry, user=["alex"]), dict(entry, services="xrnloops"),
+                    dict(entry, user="../alex"), dict(entry, user=["alex"]), dict(entry, services="xrnloop"),
                     {k: v for k, v in entry.items() if k != "services"}):
             self.write_tokens([bad, "not an entry"])
             self.assertEqual(401, self.bearer(token, "203.0.113.128"), bad)
@@ -1326,7 +1340,7 @@ class HttpTest(unittest.TestCase):
         token, entry = self.a_token()
         gone, revoked = self.a_token()
         self.write_tokens([entry, revoked])
-        seen = os.path.join(os.path.dirname(srv.args.users), "device-seen", "xrnloops.json")
+        seen = os.path.join(os.path.dirname(srv.args.users), "device-seen", "xrnloop.json")
 
         def written():
             st = os.stat(seen)
