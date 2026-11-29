@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  xrnloops welcome screen: the launcher icon drawing itself. The green tile pops in (to 0.96,
+  xrnloop welcome screen: the launcher icon drawing itself. The green tile pops in (to 0.96,
   so the overshoot stays inside the drawable), the hand-drawn x is written stroke by stroke,
-  then the loop arrow closes. Same geometry as xrnloops_icon_background / _foreground and
+  then the loop arrow closes. Same geometry as xrnloop_icon_background / _foreground and
   web/icon.svg (100 x 100 icon space). The x's strokes start and end outside the tile, so their
   trims start part-way in, where the stroke enters the tile; otherwise the first part of each
   stroke would be an invisible pause.

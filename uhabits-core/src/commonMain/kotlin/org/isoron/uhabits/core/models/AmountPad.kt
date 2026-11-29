@@ -19,7 +19,7 @@
 package org.isoron.uhabits.core.models
 
 /**
- * xrnloops (XRNLOOPS.md): the amount in a number day's sheet while it is keyed in on the sheet's
+ * xrnloop (XRNLOOP.md): the amount in a number day's sheet while it is keyed in on the sheet's
  * own pad, and what the sheet writes when it closes. [opened] is the day's entry as the sheet
  * opened on it (an amount ×1000, [Entry.UNKNOWN] for an empty day, [Entry.SKIP] for a skipped
  * one). The web app's number sheet has the same rules (`AmountPad` in loop.js).
@@ -132,7 +132,7 @@ class AmountPad(val opened: Int) {
 }
 
 /**
- * xrnloops: how far a day holding [entry] is towards its share of the target ([target], from
+ * xrnloop: how far a day holding [entry] is towards its share of the target ([target], from
  * [dayTargetEntry]), from 0 to 1, for the number sheet's bar; null when there's no target to show.
  * An empty or skipped day is at 0.
  */
@@ -143,7 +143,7 @@ fun dayProgress(entry: Int?, target: Int): Float? {
 }
 
 /**
- * xrnloops: whether a day holding [entry] meets its share of the target ([target], from
+ * xrnloop: whether a day holding [entry] meets its share of the target ([target], from
  * [dayTargetEntry]), as the list colours its amount: reached for "at least" (which is "completed
  * today"), not passed for "at most". No amount, a skip or no target never does.
  */

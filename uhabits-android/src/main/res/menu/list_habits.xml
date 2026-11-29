@@ -29,7 +29,7 @@
         app:showAsAction="always"/>
 
     <group android:id="@+id/actionItems">
-        <!-- xrnloops: there only while sync is failing (XRNLOOPS.md). -->
+        <!-- xrnloop: there only while sync is failing (XRNLOOP.md). -->
         <item
             android:id="@+id/actionXrnSyncTrouble"
             android:icon="@drawable/xrn_ic_cloud_off"
@@ -102,7 +102,7 @@
             android:title="@string/night_mode"
             app:showAsAction="never"/>
 
-        <!-- xrnloops: reopen the welcome screen (XRNLOOPS.md). -->
+        <!-- xrnloop: reopen the welcome screen (XRNLOOP.md). -->
         <item
             android:id="@+id/actionXrnWelcome"
             android:orderInCategory="90"

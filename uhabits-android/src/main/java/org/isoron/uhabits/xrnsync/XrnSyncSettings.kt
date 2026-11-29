@@ -24,7 +24,7 @@ import androidx.core.content.edit
 import androidx.preference.PreferenceDataStore
 
 /**
- * Where xrnloops-sync lives and how to log in, plus how the last attempt went. Kept in its own
+ * Where xrnloop-sync lives and how to log in, plus how the last attempt went. Kept in its own
  * preferences file rather than Loop's, which [org.isoron.uhabits.HabitsBackupAgent] copies to
  * the cloud backup: the password must stay on the phone.
  */

@@ -54,7 +54,7 @@ class HabitBullCSVImporter(
     override suspend fun importHabitsFromFile(file: UserFile) {
         val lines = file.lines()
         val map = HashMap<String, Habit>()
-        val entries = HashMap<String, MutableList<Entry>>() // xrnloops: by name, one write per habit (see LoopDBImporter)
+        val entries = HashMap<String, MutableList<Entry>>() // xrnloop: by name, one write per habit (see LoopDBImporter)
         for (line in lines) {
             val cols = parseCsvLine(line)
             if (cols.size < 6) continue

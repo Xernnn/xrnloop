@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DAY, openApp, store } from "./app.mjs";
 
-const PREFS = "xrnloops.prefs";
+const PREFS = "xrnloop.prefs";
 
 /** The web app with a yes/no habit and a number one, each with a note on DAY. */
 const open = () => openApp(

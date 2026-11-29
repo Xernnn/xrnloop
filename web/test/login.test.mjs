@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { openApp, store } from "./app.mjs";
 import { fresh } from "./dom.mjs";
 
-const OWNER = "xrnloops.pendingOwner";
+const OWNER = "xrnloop.pendingOwner";
 
 test.beforeEach(() => store.clear());
 

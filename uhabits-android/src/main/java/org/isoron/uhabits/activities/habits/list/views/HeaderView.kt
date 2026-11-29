@@ -114,11 +114,11 @@ class HeaderView(
             isAntiAlias = true
             textSize = dim(R.dimen.tinyTextSize)
             textAlign = Paint.Align.CENTER
-            typeface = XrnFonts.bold(context) // xrnloops: MiSans (XRNLOOPS.md)
+            typeface = XrnFonts.bold(context) // xrnloop: MiSans (XRNLOOP.md)
             color = sres.getColor(R.attr.contrast60)
         }
 
-        // xrnloops: the 1st and the 15th wear a marker behind their number (XRNLOOPS.md).
+        // xrnloop: the 1st and the 15th wear a marker behind their number (XRNLOOP.md).
         private val markRect = RectF()
         private val markPaint = Paint().apply { isAntiAlias = true }
 
@@ -150,7 +150,7 @@ class HeaderView(
                 }
 
                 val date = today.minus(index + dataOffset)
-                // xrnloops: today stands out from the days behind it (XRNLOOPS.md).
+                // xrnloop: today stands out from the days behind it (XRNLOOP.md).
                 paint.color = sres.getColor(if (index + dataOffset == 0) R.attr.contrast100 else R.attr.contrast60)
                 val dayOfWeek = dateFormatter.shortWeekdayName(date).uppercase()
                 val dayOfMonth = date.day.toString()

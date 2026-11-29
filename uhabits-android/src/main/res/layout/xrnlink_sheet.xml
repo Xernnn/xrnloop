@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- xrnloops (XRNLOOPS.md): what a habit unlocks in xrnrule, behind the lock on its card
+<!-- xrnloop (XRNLOOP.md): what a habit unlocks in xrnrule, behind the lock on its card
      (xrnrule/XrnruleLinkSheet.kt). xrnrule's tile on each block says where a tap goes. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"

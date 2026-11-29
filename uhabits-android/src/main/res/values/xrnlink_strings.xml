@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- xrnloops only (XRNLOOPS.md): what a habit does in an xrnrule block. English, not sent to
+<!-- xrnloop only (XRNLOOP.md): what a habit does in an xrnrule block. English, not sent to
      Loop's translators. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- The sheet behind the lock on a habit's card: how each block stands. -->

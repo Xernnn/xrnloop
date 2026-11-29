@@ -51,7 +51,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * xrnloops: the number sheet drawn with the app's own resources and fonts (Robolectric's native
+ * xrnloop: the number sheet drawn with the app's own resources and fonts (Robolectric's native
  * graphics), for review without a phone: a made-up "Water" habit, 8 glasses a day, empty, below
  * its target and at it, in the light, dark and pure black themes, and the longest amount there
  * is with a long unit and a step of 0.25. -Pshots=<dir> picks where the
@@ -127,7 +127,7 @@ class NumberSheetShotsTest {
         canvas.drawColor(page)
         canvas.drawColor(0x52000000) // the dialog's dim, 0.32 of black
         decor.draw(canvas)
-        val dir = File(System.getProperty("xrnloops.shots") ?: "build/shots").apply { mkdirs() }
+        val dir = File(System.getProperty("xrnloop.shots") ?: "build/shots").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         sheet.dismissAllowingStateLoss()
         controller.pause().stop().destroy()

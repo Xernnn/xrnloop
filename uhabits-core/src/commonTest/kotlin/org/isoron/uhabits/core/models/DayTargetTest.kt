@@ -25,7 +25,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** xrnloops: the amount a "the day's target" key enters always meets the target ([dayTargetEntry]). */
+/** xrnloop: the amount a "the day's target" key enters always meets the target ([dayTargetEntry]). */
 class DayTargetTest : BaseUnitTest() {
 
     private fun numberHabit(target: Double, den: Int, type: NumericalHabitType = NumericalHabitType.AT_LEAST) =

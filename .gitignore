@@ -19,7 +19,7 @@ node_modules
 crowdin.yml
 kotlin-js-store
 *.md
-!XRNLOOPS.md
+!XRNLOOP.md
 !web/fonts/README.md
 .kotlin
 __pycache__

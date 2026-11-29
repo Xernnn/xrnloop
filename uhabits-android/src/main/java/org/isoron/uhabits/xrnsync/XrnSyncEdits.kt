@@ -35,7 +35,7 @@ import java.io.IOException
 /**
  * When each record was changed here, so its push carries that time rather than the time it
  * finally got out: a tick made offline at 08:00 has to lose to a web edit made at 12:00 when the
- * phone reconnects at 18:00 (XRNLOOPS.md, "Sync"). A change can wait hours for a network and
+ * phone reconnects at 18:00 (XRNLOOP.md, "Sync"). A change can wait hours for a network and
  * outlive the process, so each one is appended to [file] as it is noted; what the server has
  * taken is forgotten again, and the file rewritten without it. Keys are [XrnSync]'s: a habit's
  * uuid, or an entry's "uuid|yyyy-mm-dd".

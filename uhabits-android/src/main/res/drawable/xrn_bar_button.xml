@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- xrnloops (XRNLOOPS.md): a bar action, the round button xrnrule's bar has. The view stays Loop's
+<!-- xrnloop (XRNLOOP.md): a bar action, the round button xrnrule's bar has. The view stays Loop's
      full-height target; only the circle in the middle shows. -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
     android:color="?android:colorControlHighlight">

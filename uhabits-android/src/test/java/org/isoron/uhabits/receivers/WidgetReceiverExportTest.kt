@@ -25,7 +25,7 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * xrnloops: a tick here earns an unlock in xrnrule, so no other app may tick a habit. Loop's
+ * xrnloop: a tick here earns an unlock in xrnrule, so no other app may tick a habit. Loop's
  * widget receiver was exported behind a permission named "false", which any app can declare and
  * then hold. The widgets' and notifications' PendingIntents name it and are sent as this app, so
  * they still reach it.

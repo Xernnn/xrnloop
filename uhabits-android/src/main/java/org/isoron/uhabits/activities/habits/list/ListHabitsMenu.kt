@@ -48,7 +48,7 @@ class ListHabitsMenu(
     val activity = context as AppCompatActivity
     private var menu: Menu? = null
     private var isSearchActive = false
-    private val syncTrouble = XrnSyncTrouble(activity) // xrnloops (XRNLOOPS.md)
+    private val syncTrouble = XrnSyncTrouble(activity) // xrnloop (XRNLOOP.md)
 
     fun onCreate(inflater: MenuInflater, menu: Menu) {
         this.menu = menu
@@ -71,7 +71,7 @@ class ListHabitsMenu(
         } else {
             hideCompletedItem.title = activity.resources.getString(R.string.hide_completed)
         }
-        syncTrouble.bind(menu.findItem(R.id.actionXrnSyncTrouble), allowed = !isSearchActive) // xrnloops
+        syncTrouble.bind(menu.findItem(R.id.actionXrnSyncTrouble), allowed = !isSearchActive) // xrnloop
     }
 
     private fun createSearchBar(menu: Menu) {

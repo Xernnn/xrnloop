@@ -1,11 +1,11 @@
 // Settings (app.js, settingsPanel): a panel in place of the old menu, with every setting it had,
-// each kept where and how this browser kept it before (localStorage "xrnloops.prefs").
+// each kept where and how this browser kept it before (localStorage "xrnloop.prefs").
 import test from "node:test";
 import assert from "node:assert/strict";
 import { openApp, store } from "./app.mjs";
 import { fresh, made } from "./dom.mjs";
 
-const PREFS = "xrnloops.prefs";
+const PREFS = "xrnloop.prefs";
 const prefs = () => JSON.parse(store.get(PREFS) ?? "{}");
 const click = (node) => node.dispatchEvent(new Event("click"));
 const text = (node) => node.children.filter((c) => typeof c === "string").join("");

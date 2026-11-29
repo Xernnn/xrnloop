@@ -80,8 +80,8 @@ class HabitCardListView(
         super.setAdapter(adapter)
     }
 
-    // xrnloops: padding, not an offset on the last row. Offsets are cached per row, and the list
-    // loads bit by bit, so whichever row was last for a moment kept a gap under it (XRNLOOPS.md).
+    // xrnloop: padding, not an offset on the last row. Offsets are cached per row, and the list
+    // loads bit by bit, so whichever row was last for a moment kept a gap under it (XRNLOOP.md).
     private fun applyBottomInset() {
         clipToPadding = false
         ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->

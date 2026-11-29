@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 the xrnrule authors
 #
-# This file is part of Loop Habit Tracker (the xrnloops fork).
+# This file is part of Loop Habit Tracker (the xrnloop fork).
 #
 # Loop Habit Tracker is free software: you can redistribute it and/or modify it under the terms
 # of the GNU General Public License as published by the Free Software Foundation, either version
@@ -50,10 +50,10 @@ for name in ["lock", "lock_open", "dialpad", "cloud_off", "open_in_new", "flag",
 out = f"""/*
  * Copyright (C) 2026 the xrnrule authors
  *
- * This file is part of Loop Habit Tracker (the xrnloops fork). GPLv3 or later; see loop.js.
+ * This file is part of Loop Habit Tracker (the xrnloop fork). GPLv3 or later; see loop.js.
  */
 
-// The shapes the phone draws (XRNLOOPS.md, "The web app"). Made by tools/make_web_icons.py from
+// The shapes the phone draws (XRNLOOP.md, "The web app"). Made by tools/make_web_icons.py from
 // the app's own files, so a day here looks like a day there:
 // - MARKS: Font Awesome 4's glyphs for a day and a habit's lock (Dave Gandy, SIL OFL 1.1),
 //   from uhabits-android/src/main/assets/fontawesome-webfont.ttf, which Loop draws its days with.

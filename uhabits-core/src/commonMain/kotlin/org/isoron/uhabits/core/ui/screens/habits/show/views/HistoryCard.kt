@@ -90,14 +90,14 @@ class HistoryCardPresenter(
         }
     }
 
-    // xrnloops: the day's sheet sets a value only, and every write here keeps the note the day
-    // has (CreateRepetitionCommand, XRNLOOPS.md).
+    // xrnloop: the day's sheet sets a value only, and every write here keeps the note the day
+    // has (CreateRepetitionCommand, XRNLOOP.md).
     private fun showCheckmarkPopup(date: LocalDate) {
         val entry = habit.computedEntries.get(date)
         screen.showCheckmarkPopup(
             entry.value,
             habit.color,
-            habit.name, // xrnloops: the sheet names the habit and the day (XRNLOOPS.md)
+            habit.name, // xrnloop: the sheet names the habit and the day (XRNLOOP.md)
             date
         ) { newValue ->
             commandRunner.run(CreateRepetitionCommand(habitList, habit, date, newValue))
@@ -166,7 +166,7 @@ class HistoryCardPresenter(
                     }
                 }
             }
-            // xrnloops: no dot for a day's note, which nothing shows since 2026-11-15 (XRNLOOPS.md).
+            // xrnloop: no dot for a day's note, which nothing shows since 2026-11-15 (XRNLOOP.md).
             val notesIndicators = emptyList<Boolean>()
 
             return HistoryCardState(
@@ -186,15 +186,15 @@ class HistoryCardPresenter(
         fun showFeedback()
         fun showNumberPopup(
             value: Double,
-            habit: Habit, // xrnloops
-            date: LocalDate, // xrnloops
+            habit: Habit, // xrnloop
+            date: LocalDate, // xrnloop
             callback: NumberPickerCallback
         )
         fun showCheckmarkPopup(
             selectedValue: Int,
             color: PaletteColor,
-            habitName: String, // xrnloops
-            date: LocalDate, // xrnloops
+            habitName: String, // xrnloop
+            date: LocalDate, // xrnloop
             callback: CheckMarkDialogCallback
         )
     }

@@ -51,8 +51,8 @@ class CreateRepetitionCommandTest : BaseUnitTest() {
         assertEquals(100, entry.value.toLong())
     }
 
-    // xrnloops: nothing in the app writes a note since 2026-11-15, and a new value keeps the
-    // day's (XRNLOOPS.md): the one it has when the command runs, not when it was made.
+    // xrnloop: nothing in the app writes a note since 2026-11-15, and a new value keeps the
+    // day's (XRNLOOP.md): the one it has when the command runs, not when it was made.
     @Test
     fun testANewValueKeepsTheDaysNote() {
         val write = CreateRepetitionCommand(habitList, habit, today, Entry.NO)

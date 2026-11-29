@@ -33,7 +33,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /**
- * xrnloops: a habit made while another thread writes days gets its own row's id, on a database
+ * xrnloop: a habit made while another thread writes days gets its own row's id, on a database
  * whose one connection every thread shares, as Android's does ([OneConnection]).
  */
 class NewHabitIdTest {

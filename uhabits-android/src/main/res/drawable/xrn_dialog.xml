@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- xrnloops (XRNLOOPS.md): a dialog, as a card floating clear of the screen edges. -->
+<!-- xrnloop (XRNLOOP.md): a dialog, as a card floating clear of the screen edges. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:insetLeft="16dp"
     android:insetTop="16dp"

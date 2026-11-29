@@ -146,7 +146,7 @@
         <item name="contrast100">@color/grey_800</item>
         <item name="palette">@array/lightPalette</item>
         <item name="dialogFormLabelColor">@color/white</item>
-        <!-- xrnloops: as a card (XRNLOOPS.md) -->
+        <!-- xrnloop: as a card (XRNLOOP.md) -->
         <item name="android:alertDialogTheme">@style/XrnBaseAlert</item>
         <item name="android:windowBackground">@drawable/xrn_dialog</item>
         <item name="android:fontFamily">@font/xrn_misans</item>
@@ -164,7 +164,7 @@
         <item name="contrast100">@color/grey_100</item>
         <item name="palette">@array/darkPalette</item>
         <item name="dialogFormLabelColor">@color/grey_800</item>
-        <!-- xrnloops: as a card (XRNLOOPS.md) -->
+        <!-- xrnloop: as a card (XRNLOOP.md) -->
         <item name="android:alertDialogTheme">@style/XrnBaseAlert</item>
         <item name="android:windowBackground">@drawable/xrn_dialog</item>
         <item name="android:fontFamily">@font/xrn_misans</item>
@@ -222,10 +222,10 @@
 
     <style name="Card" parent="CardCommon">
         <item name="android:layout_marginBottom">1dp</item>
-        <!-- xrnloops: the theme's rounded card (xrn_card_*), not a flat colour (XRNLOOPS.md). -->
+        <!-- xrnloop: the theme's rounded card (xrn_card_*), not a flat colour (XRNLOOP.md). -->
         <item name="android:background">?attr/cardBackground</item>
-        <!-- xrnloops: Loop's 4dp sits 2dp from this card's edge, and a chart's square corner
-             then pokes past the rounded one (XRNLOOPS.md). -->
+        <!-- xrnloop: Loop's 4dp sits 2dp from this card's edge, and a chart's square corner
+             then pokes past the rounded one (XRNLOOP.md). -->
         <item name="android:paddingRight">8dp</item>
     </style>
 
@@ -234,7 +234,7 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginBottom">12dp</item>
         <item name="android:textSize">@dimen/regularTextSize</item>
-        <item name="android:textStyle">bold</item> <!-- xrnloops: only titles are heavier -->
+        <item name="android:textStyle">bold</item> <!-- xrnloop: only titles are heavier -->
     </style>
 
     <style name="About" />

@@ -27,8 +27,8 @@ plugins {
     alias(libs.plugins.mokkery)
 }
 
-// xrnloops: an optional signing key shared with xrnrule (both apps must carry the same signature), kept
-// outside both repos in ../xrn-signing.properties (see XRNLOOPS.md). Without that file,
+// xrnloop: an optional signing key shared with xrnrule (both apps must carry the same signature), kept
+// outside both repos in ../xrn-signing.properties (see XRNLOOP.md). Without that file,
 // builds are signed with this machine's debug key.
 val xrnSigning: Properties? = rootProject.file("../xrn-signing.properties").takeIf { it.isFile }?.let { f ->
     Properties().apply { f.inputStream().use { load(it) } }
@@ -60,12 +60,12 @@ android {
     }
 
     defaultConfig {
-        versionCode = 20310
-        versionName = "2.3.10"
+        versionCode = 20400
+        versionName = "2.4.0"
         minSdk = 28
         targetSdk = 36
-        // xrnloops: its own app id so it installs next to the store Loop (XRNLOOPS.md).
-        applicationId = "com.xern.xrnloops"
+        // xrnloop: its own app id so it installs next to the store Loop (XRNLOOP.md).
+        applicationId = "com.xern.xrnloop"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -103,8 +103,8 @@ android {
         debug {
             enableUnitTestCoverage = true
             signingConfigs.findByName("xrn")?.let { signingConfig = it }
-            // xrnloops: installs beside the real app as "xrnloops debug", with its own data, and
-            // stays out of xrnrule's link (src/debug/AndroidManifest.xml; XRNLOOPS.md).
+            // xrnloop: installs beside the real app as "xrnloop debug", with its own data, and
+            // stays out of xrnrule's link (src/debug/AndroidManifest.xml; XRNLOOP.md).
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
@@ -132,11 +132,11 @@ android {
 
     testOptions {
         unitTests {
-            // xrnloops: Robolectric draws the number sheet with the app's real resources and fonts
+            // xrnloop: Robolectric draws the number sheet with the app's real resources and fonts
             // (NumberSheetShotsTest). Its PNGs go to -Pshots=<dir>, or build/shots.
             isIncludeAndroidResources = true
             val shots = (findProperty("shots") ?: layout.buildDirectory.dir("shots").get().asFile.path).toString()
-            all { it.systemProperty("xrnloops.shots", shots) }
+            all { it.systemProperty("xrnloop.shots", shots) }
         }
     }
 }
@@ -174,15 +174,15 @@ dependencies {
 
     testImplementation(libs.kotlin.inject.runtime)
     testImplementation(libs.junit.junit)
-    // xrnloops: upstream's unit tests use kotlinx.coroutines.test but never declared it (XRNLOOPS.md).
+    // xrnloop: upstream's unit tests use kotlinx.coroutines.test but never declared it (XRNLOOP.md).
     testImplementation(libs.kotlinx.coroutines.test)
-    // xrnloops: the real org.json, for the sync's records; android.jar's only throws in a unit test.
+    // xrnloop: the real org.json, for the sync's records; android.jar's only throws in a unit test.
     testImplementation(libs.json)
-    // xrnloops: the number sheet drawn and driven in a JVM test, with no phone (NumberSheetShotsTest).
+    // xrnloop: the number sheet drawn and driven in a JVM test, with no phone (NumberSheetShotsTest).
     testImplementation(libs.robolectric)
 }
 
-// xrnloops: the Android jar Robolectric runs the tests on comes through Gradle, which retries and
+// xrnloop: the Android jar Robolectric runs the tests on comes through Gradle, which retries and
 // caches it with everything else (and CI's setup-gradle keeps that cache), and Robolectric runs
 // offline. Left to fetch it from Maven Central itself during the run, it failed 3 of 40 CI runs on
 // a network blip (MavenArtifactFetcher, 2026-11). The versions are the ones Robolectric (libs.versions

@@ -225,7 +225,7 @@
                 </LinearLayout>
             </FrameLayout>
 
-            <!-- xrnloops (XRNLOOPS.md): what the list's flick adds with + and takes off with − -->
+            <!-- xrnloop (XRNLOOP.md): what the list's flick adds with + and takes off with − -->
             <FrameLayout
                 android:id="@+id/stepOuterBox"
                 style="@style/FormOuterBox">
@@ -266,7 +266,7 @@
                 </LinearLayout>
             </FrameLayout>
 
-            <!-- xrnloops: no Notes box since 2026-11-15; Save keeps the habit's (HabitForm). -->
+            <!-- xrnloop: no Notes box since 2026-11-15; Save keeps the habit's (HabitForm). -->
         </LinearLayout>
     </ScrollView>
 

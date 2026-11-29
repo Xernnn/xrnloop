@@ -55,7 +55,7 @@ open class ListHabitsBehavior(
         screen.showHabitScreen(h)
     }
 
-    // xrnloops: the day's sheet sets a value only (XRNLOOPS.md); the note the day has stays.
+    // xrnloop: the day's sheet sets a value only (XRNLOOP.md); the note the day has stays.
     open fun onEdit(habit: Habit, date: LocalDate, x: Float, y: Float) {
         val entry = habit.computedEntries.get(date)
         if (habit.type == HabitType.NUMERICAL) {
@@ -71,7 +71,7 @@ open class ListHabitsBehavior(
             screen.showCheckmarkPopup(
                 entry.value,
                 habit.color,
-                habit.name, // xrnloops: the sheet names the habit and the day (XRNLOOPS.md)
+                habit.name, // xrnloop: the sheet names the habit and the day (XRNLOOP.md)
                 date
             ) { newValue: Int ->
                 if (newValue != entry.value && newValue == YES_MANUAL) screen.showConfetti(habit.color, x, y)
@@ -80,7 +80,7 @@ open class ListHabitsBehavior(
         }
     }
 
-    /** xrnloops: the day's share of the target, as the list shows it. */
+    /** xrnloop: the day's share of the target, as the list shows it. */
     private fun meetsDayTarget(habit: Habit, amount: Double): Boolean {
         val target = habit.targetValue / habit.frequency.denominator
         return (habit.targetType == AT_LEAST && amount >= target) ||
@@ -127,7 +127,7 @@ open class ListHabitsBehavior(
         if (prefs.isFirstRun) onFirstRun()
     }
 
-    // xrnloops: no note from the list either; the day keeps its own (XRNLOOPS.md).
+    // xrnloop: no note from the list either; the day keeps its own (XRNLOOP.md).
     open fun onToggle(habit: Habit, date: LocalDate, value: Int, x: Float, y: Float) {
         commandRunner.run(
             CreateRepetitionCommand(habitList, habit, date, value)
@@ -136,8 +136,8 @@ open class ListHabitsBehavior(
     }
 
     /**
-     * xrnloops: the number flick's + ([steps] 1) and − (-1), by the habit's step, on the day as
-     * stored now (XRNLOOPS.md, [steppedEntry]). Reaching the day's share of the target celebrates,
+     * xrnloop: the number flick's + ([steps] 1) and − (-1), by the habit's step, on the day as
+     * stored now (XRNLOOP.md, [steppedEntry]). Reaching the day's share of the target celebrates,
      * once: not again for each step past it.
      */
     open fun onStep(habit: Habit, date: LocalDate, steps: Int, x: Float, y: Float) {
@@ -166,15 +166,15 @@ open class ListHabitsBehavior(
         fun showMessage(m: Message)
         fun showNumberPopup(
             value: Double,
-            habit: Habit, // xrnloops
-            date: LocalDate, // xrnloops
+            habit: Habit, // xrnloop
+            date: LocalDate, // xrnloop
             callback: NumberPickerCallback
         )
         fun showCheckmarkPopup(
             selectedValue: Int,
             color: PaletteColor,
-            habitName: String, // xrnloops
-            date: LocalDate, // xrnloops
+            habitName: String, // xrnloop
+            date: LocalDate, // xrnloop
             callback: CheckMarkDialogCallback
         )
         fun showSendFileScreen(filename: String)

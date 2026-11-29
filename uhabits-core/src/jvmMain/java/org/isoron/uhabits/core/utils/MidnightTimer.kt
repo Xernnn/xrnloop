@@ -74,7 +74,7 @@ open class MidnightTimer(
     open fun removeListener(listener: MidnightListener) = this.listeners.remove(listener)
 
     /**
-     * xrnloops: catches up on a new day that started while no timer was running. The timer only
+     * xrnloop: catches up on a new day that started while no timer was running. The timer only
      * runs while the habit list is on screen, so a process that stays alive in the background
      * past midnight otherwise keeps showing (and checking) yesterday as today.
      */

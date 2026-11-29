@@ -87,8 +87,8 @@ class HistoryCardPresenterTest : BaseUnitTest() {
         habit.recompute()
     }
 
-    // xrnloops: the sheet has no note since 2026-11-15; what it writes keeps the day's, even one
-    // sync wrote while it was open (XRNLOOPS.md).
+    // xrnloop: the sheet has no note since 2026-11-15; what it writes keeps the day's, even one
+    // sync wrote while it was open (XRNLOOP.md).
     @Test
     fun testAPickedValueKeepsTheDaysNote() {
         val today = getToday()

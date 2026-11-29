@@ -10,7 +10,7 @@ globalThis.localStorage = {
   setItem: (key, value) => void store.set(key, String(value)),
   removeItem: (key) => void store.delete(key),
 };
-globalThis.location = { href: "https://home.test/xrnloops/", hash: "" };
+globalThis.location = { href: "https://home.test/xrnloop/", hash: "" };
 const element = () => ({ dataset: {}, style: {}, setAttribute() {}, append() {}, addEventListener() {} });
 globalThis.document = {
   documentElement: element(),
@@ -29,7 +29,7 @@ globalThis.fetch = async (url, { method, body }) => {
   return { status: 200, ok: true, json: async () => ({ rejected: { habits: [], entries: [] } }) };
 };
 
-const PENDING = "xrnloops.pending", OWNER = "xrnloops.pendingOwner";
+const PENDING = "xrnloop.pending", OWNER = "xrnloop.pendingOwner";
 const tick = (habit, mtime) => ({ habit, date: "2026-11-11", value: 2, notes: "", mtime });
 const queue = (...entries) => ({ habits: [], entries });
 

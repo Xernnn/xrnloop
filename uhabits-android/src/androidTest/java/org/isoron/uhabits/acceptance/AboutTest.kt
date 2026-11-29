@@ -37,7 +37,7 @@ class AboutTest : BaseUserInterfaceTest() {
     fun shouldDisplayAboutScreen() {
         launchApp()
         clickMenu(ABOUT)
-        verifyDisplaysText("xrnloops")
+        verifyDisplaysText("xrnloop")
         verifyDisplaysText("Based on Loop Habit Tracker, GPLv3")
         verifyDisplaysText("Developers")
         verifyDisplaysText("Translators")
