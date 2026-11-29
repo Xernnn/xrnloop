@@ -18,7 +18,7 @@ data class EntryData(
 
 /**
  * One instance serves every habit, and its statements hold state between bind and step, so each
- * method takes the repository's lock: xrnloops reads and writes entries from the sync thread as
+ * method takes the repository's lock: xrnloop reads and writes entries from the sync thread as
  * well as Loop's own threads.
  */
 class EntryRepository(private val db: Database) {
@@ -73,7 +73,7 @@ class EntryRepository(private val db: Database) {
     }
 
     /**
-     * xrnloops: replaces the record for each habit and day, all in one transaction, so a sync
+     * xrnloop: replaces the record for each habit and day, all in one transaction, so a sync
      * bringing in a long history doesn't pay for two commits per day. Nothing inside the
      * transaction takes another lock, so it can't deadlock with a thread that holds one while it
      * waits for the database.

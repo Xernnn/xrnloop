@@ -70,7 +70,7 @@ import org.isoron.uhabits.xrnsync.XrnSyncSettings
 import kotlin.concurrent.thread
 
 /**
- * xrnloops' opening sequence, in place of Loop's IntroActivity: shown on the first run and
+ * xrnloop's opening sequence, in place of Loop's IntroActivity: shown on the first run and
  * again from the habit list's menu ("Welcome & setup"). Four pages: the mark drawing itself,
  * the loop with xrnrule (blocked, done, open), bringing habits over (home server or a Loop
  * backup), and where the day ends plus reminders. The cards show live state, so opening it

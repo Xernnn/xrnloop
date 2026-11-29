@@ -25,7 +25,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** xrnloops: the number flick's + and − ([steppedEntry]) and the step they go by. */
+/** xrnloop: the number flick's + and − ([steppedEntry]) and the step they go by. */
 class StepTest : BaseUnitTest() {
 
     @Test

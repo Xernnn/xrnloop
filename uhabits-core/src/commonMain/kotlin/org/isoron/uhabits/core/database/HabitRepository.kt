@@ -28,7 +28,7 @@ data class HabitData(
     var targetType: Int = 0,
     var unit: String = "",
     var uuid: String? = null,
-    var step: Double = 1.0 // xrnloops: the number flick's step (migrations/26.sql)
+    var step: Double = 1.0 // xrnloop: the number flick's step (migrations/26.sql)
 )
 
 /** Locked per method for the same reason as [EntryRepository]. */
@@ -94,7 +94,7 @@ class HabitRepository(private val db: Database) {
         }
         insertStmt.reset()
         bindForInsert(insertStmt, data)
-        // xrnloops: the id in the same transaction as the insert. last_insert_rowid() is the
+        // xrnloop: the id in the same transaction as the insert. last_insert_rowid() is the
         // connection's, and Android's one connection serves every thread: a day inserted by
         // another in between gave the new habit that day's row id.
         db.begin()

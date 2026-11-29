@@ -31,7 +31,7 @@ class ImportDataTask(
 ) : Task {
     private var result = 0
     override suspend fun doInBackground() {
-        // xrnloops: sync waits for the import, then sends what it changed as old (XRNLOOPS.md).
+        // xrnloop: sync waits for the import, then sends what it changed as old (XRNLOOP.md).
         val sync = XrnSync.instance
         val base = sync?.beginImport()
         try {
@@ -42,7 +42,7 @@ class ImportDataTask(
     }
 
     /**
-     * xrnloops: not inside a transaction. Android hands its one connection to the thread that
+     * xrnloop: not inside a transaction. Android hands its one connection to the thread that
      * began one until it ends, and the import takes the habit list's and the repositories' locks
      * as it goes, which any other thread holds while it waits for that connection: sync applying
      * the server's changes, a tick, a screen loading a habit's days. Each importer writes a

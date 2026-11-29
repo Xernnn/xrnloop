@@ -187,7 +187,7 @@ class ListHabitsScreen(
         activity.startActivityForResult(intent, REQUEST_OPEN_DOCUMENT)
     }
 
-    // xrnloops: our welcome screen instead of Loop's IntroActivity (XRNLOOPS.md).
+    // xrnloop: our welcome screen instead of Loop's IntroActivity (XRNLOOP.md).
     override fun showIntroScreen() = WelcomeActivity.open(activity, fromMenu = false)
 
     override fun showMessage(m: ListHabitsBehavior.Message) {
@@ -257,7 +257,7 @@ class ListHabitsScreen(
         date: LocalDate,
         callback: NumberPickerCallback
     ) {
-        // xrnloops: the same sheet as a yes/no day, in place of Loop's number box (XRNLOOPS.md)
+        // xrnloop: the same sheet as a yes/no day, in place of Loop's number box (XRNLOOP.md)
         val color = rootView.value.currentTheme().color(habit.color).toInt()
         NoteSheet.showNumber(activity, habit, date, color, value) { callback.onNumberPicked(it) }
     }
@@ -269,7 +269,7 @@ class ListHabitsScreen(
         date: LocalDate,
         callback: CheckMarkDialogCallback
     ) {
-        // xrnloops: the day's sheet in place of Loop's popup (XRNLOOPS.md)
+        // xrnloop: the day's sheet in place of Loop's popup (XRNLOOP.md)
         val theme = rootView.value.currentTheme()
         NoteSheet.show(activity, habitName, date, theme.color(color).toInt(), selectedValue) {
             callback.onValuePicked(it)

@@ -374,12 +374,12 @@ public class TimePickerDialog extends AppCompatDialogFragment implements OnValue
         mDoneButton.setBackgroundColor(contrast0);
         mClearButton.setTextColor(contrast80);
         mClearButton.setBackgroundColor(contrast0);
-        mTimePicker.setBackgroundColor(contrast0); // xrnloops: one card, the dial sits on it
+        mTimePicker.setBackgroundColor(contrast0); // xrnloop: one card, the dial sits on it
         mUnselectedColor = contrast80;
         mMinuteView.setTextColor(mUnselectedColor);
         mHourView.setTextColor(mSelectedColor);
 
-        // xrnloops: a rounded card, like every other dialog (XRNLOOPS.md)
+        // xrnloop: a rounded card, like every other dialog (XRNLOOP.md)
         mDoneButton.setAllCaps(false);
         mClearButton.setAllCaps(false);
         GradientDrawable card = new GradientDrawable();

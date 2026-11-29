@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 
 /**
- * xrnloops: Android's database as far as the threads go, for tests: one connection, which a
+ * xrnloop: Android's database as far as the threads go, for tests: one connection, which a
  * transaction keeps for the thread that began it until it ends, and any other statement takes
  * for its step. A thread that waits for it too long fails, so a deadlock fails a test instead of
  * hanging it.

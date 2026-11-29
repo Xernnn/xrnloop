@@ -54,7 +54,7 @@ class CheckmarkPanelView(
             setupButtons()
         }
 
-    var onToggle: (LocalDate, Int) -> Unit = { _, _ -> } // xrnloops: no note (XRNLOOPS.md)
+    var onToggle: (LocalDate, Int) -> Unit = { _, _ -> } // xrnloop: no note (XRNLOOP.md)
         set(value) {
             field = value
             setupButtons()

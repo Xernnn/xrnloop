@@ -28,7 +28,7 @@ import org.isoron.uhabits.core.models.PaletteColor
 import org.isoron.uhabits.core.models.Reminder
 
 /**
- * xrnloops: what the habit form sets, and the habit its Save writes (XRNLOOPS.md). The rest comes
+ * xrnloop: what the habit form sets, and the habit its Save writes (XRNLOOP.md). The rest comes
  * from the habit as it is stored when Save is pressed: its place in the list, whether it's
  * archived, its uuid, and its own notes (`description`). The form has had no box for those since
  * 2026-11-15, but they stay in the database and in sync, so Save must carry them, never blank them.

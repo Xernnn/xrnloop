@@ -29,7 +29,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** xrnloops: 26 adds the number flick's step; every habit there was before reads as 1. */
+/** xrnloop: 26 adds the number flick's step; every habit there was before reads as 1. */
 class Version26Test : BaseUnitTest() {
 
     @Test

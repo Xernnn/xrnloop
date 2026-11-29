@@ -65,7 +65,7 @@ class HabitRepositoryTest {
         db.close()
     }
 
-    // xrnloops: the number flick's step is kept, and a habit made without one has 1.
+    // xrnloop: the number flick's step is kept, and a habit made without one has 1.
     @Test
     fun testStep() = runTest {
         val db = TestDatabaseHelper.createEmptyDatabase()

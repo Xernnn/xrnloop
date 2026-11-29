@@ -22,7 +22,7 @@ package org.isoron.uhabits.core.ui.screens.habits.list
 import org.isoron.platform.time.LocalDate
 
 /**
- * xrnloops: the days the habit list's header marks, the 1st and the 15th of every month
- * (XRNLOOPS.md). Only the day's number is marked, not the weekday above it or the column below.
+ * xrnloop: the days the habit list's header marks, the 1st and the 15th of every month
+ * (XRNLOOP.md). Only the day's number is marked, not the weekday above it or the column below.
  */
 fun LocalDate.isMarkedDay(): Boolean = day == 1 || day == 15

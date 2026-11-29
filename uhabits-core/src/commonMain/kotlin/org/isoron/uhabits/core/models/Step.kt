@@ -22,7 +22,7 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /*
- * xrnloops (XRNLOOPS.md): a number habit's step, what the list's flick adds with + and takes off
+ * xrnloop (XRNLOOP.md): a number habit's step, what the list's flick adds with + and takes off
  * with −. Loop keeps an amount as an entry, the amount ×1000, and so does all the arithmetic
  * here, so a step of 0.25 never drifts. The web app's loop.js has the same functions.
  */

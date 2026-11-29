@@ -97,8 +97,8 @@ class ListHabitsBehaviorTest : BaseUnitTest() {
         return capturedPicker!!
     }
 
-    // xrnloops: the sheet has no note since 2026-11-15, and an amount from it keeps the day's,
-    // even one sync wrote while the sheet was open (XRNLOOPS.md).
+    // xrnloop: the sheet has no note since 2026-11-15, and an amount from it keeps the day's,
+    // even one sync wrote while the sheet was open (XRNLOOP.md).
     @Test
     fun testOnEdit_aNumberKeepsTheDaysNote() {
         val today = getToday()
@@ -132,7 +132,7 @@ class ListHabitsBehaviorTest : BaseUnitTest() {
         verify(exactly(1)) { screen.showConfetti(any(), any(), any()) }
     }
 
-    // xrnloops: sync can change a day while its sheet is open (XRNLOOPS.md)
+    // xrnloop: sync can change a day while its sheet is open (XRNLOOP.md)
     private fun openDaySheet(date: LocalDate): CheckMarkDialogCallback {
         var callback: CheckMarkDialogCallback? = null
         every {
@@ -241,8 +241,8 @@ class ListHabitsBehaviorTest : BaseUnitTest() {
         assertFalse(habit1.isCompletedToday())
     }
 
-    // xrnloops: the number flick's + and − go by the habit's step, from the day as stored when
-    // the key is picked, and keep its note (XRNLOOPS.md).
+    // xrnloop: the number flick's + and − go by the habit's step, from the day as stored when
+    // the key is picked, and keep its note (XRNLOOP.md).
     @Test
     fun testOnStep_addsAndTakesOffTheStep() {
         val today = getToday()
@@ -285,7 +285,7 @@ class ListHabitsBehaviorTest : BaseUnitTest() {
         verify(exactly(1)) { screen.showConfetti(any(), any(), any()) }
     }
 
-    // xrnloops: a tap or a flick in the list keeps the day's note (XRNLOOPS.md).
+    // xrnloop: a tap or a flick in the list keeps the day's note (XRNLOOP.md).
     @Test
     fun testOnToggle_keepsTheDaysNote() {
         val today = getToday()

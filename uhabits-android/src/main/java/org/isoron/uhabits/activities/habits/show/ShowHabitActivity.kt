@@ -178,7 +178,7 @@ class ShowHabitActivity : AppCompatActivity(), CommandRunner.Listener {
             date: LocalDate,
             callback: NumberPickerCallback
         ) {
-            // xrnloops: the same sheet as a yes/no day, in place of Loop's number box (XRNLOOPS.md)
+            // xrnloop: the same sheet as a yes/no day, in place of Loop's number box (XRNLOOP.md)
             val color = view.currentTheme().color(habit.color).toInt()
             NoteSheet.showNumber(this@ShowHabitActivity, habit, date, color, value) { callback.onNumberPicked(it) }
         }
@@ -190,7 +190,7 @@ class ShowHabitActivity : AppCompatActivity(), CommandRunner.Listener {
             date: LocalDate,
             callback: CheckMarkDialogCallback
         ) {
-            // xrnloops: the day's sheet in place of Loop's popup (XRNLOOPS.md)
+            // xrnloop: the day's sheet in place of Loop's popup (XRNLOOP.md)
             val theme = view.currentTheme()
             NoteSheet.show(this@ShowHabitActivity, habitName, date, theme.color(color).toInt(), selectedValue) {
                 callback.onValuePicked(it)

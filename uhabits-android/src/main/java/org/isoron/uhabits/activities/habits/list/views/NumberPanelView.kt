@@ -78,14 +78,14 @@ class NumberPanelView(
             setupButtons()
         }
 
-    // xrnloops: a value picked in the flick menu (XRNLOOPS.md).
+    // xrnloop: a value picked in the flick menu (XRNLOOP.md).
     var onToggle: (LocalDate, Int) -> Unit = { _, _ -> }
         set(value) {
             field = value
             setupButtons()
         }
 
-    // xrnloops: the flick's + and −, and the step they go by (an entry, ×1000).
+    // xrnloop: the flick's + and −, and the step they go by (an entry, ×1000).
     var onStep: (LocalDate, Int) -> Unit = { _, _ -> }
         set(value) {
             field = value
@@ -115,9 +115,9 @@ class NumberPanelView(
             button.threshold = threshold
             button.units = units
             button.onEdit = { onEdit(date) }
-            button.onToggle = { value -> onToggle(date, value) } // xrnloops
-            button.onStep = { steps -> onStep(date, steps) } // xrnloops
-            button.step = step // xrnloops
+            button.onToggle = { value -> onToggle(date, value) } // xrnloop
+            button.onStep = { steps -> onStep(date, steps) } // xrnloop
+            button.step = step // xrnloop
         }
     }
 }

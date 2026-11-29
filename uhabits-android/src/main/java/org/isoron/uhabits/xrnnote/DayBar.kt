@@ -27,7 +27,7 @@ import android.util.AttributeSet
 import android.view.View
 
 /**
- * xrnloops: the number sheet's bar, how far the day is towards its share of the target: a round
+ * xrnloop: the number sheet's bar, how far the day is towards its share of the target: a round
  * track with [fraction] of it filled in [color].
  */
 class DayBar(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {

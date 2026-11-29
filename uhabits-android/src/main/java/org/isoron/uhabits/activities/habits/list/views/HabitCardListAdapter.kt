@@ -128,7 +128,7 @@ class HabitCardListAdapter(
         val score = cache.getScore(habit!!.id!!)
         val checkmarks = cache.getCheckmarks(habit.id!!)
         val selected = selected.contains(habit)
-        // xrnloops: no day's notes in the list since 2026-11-15 (XRNLOOPS.md).
+        // xrnloop: no day's notes in the list since 2026-11-15 (XRNLOOP.md).
         listView!!.bindCardView(holder, habit, score, checkmarks, selected)
     }
 

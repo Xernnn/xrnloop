@@ -78,7 +78,7 @@ class EntryPanelViewTest : BaseViewTest() {
     fun testToggle() {
         val dates = mutableListOf<LocalDate>()
         view.onToggle = { t, _ -> dates.add(t) }
-        // xrnloops: a tap toggles (when set to), a long press opens the day's sheet (XRNLOOPS.md).
+        // xrnloop: a tap toggles (when set to), a long press opens the day's sheet (XRNLOOP.md).
         prefs.isShortToggleEnabled = true
         view.buttons[0].performClick()
         view.buttons[2].performClick()
@@ -91,7 +91,7 @@ class EntryPanelViewTest : BaseViewTest() {
         val dates = mutableListOf<LocalDate>()
         view.dataOffset = 3
         view.onToggle = { t, _ -> dates += t }
-        prefs.isShortToggleEnabled = true // xrnloops, as above
+        prefs.isShortToggleEnabled = true // xrnloop, as above
         view.buttons[0].performClick()
         view.buttons[2].performClick()
         view.buttons[3].performClick()

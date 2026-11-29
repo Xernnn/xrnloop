@@ -24,7 +24,7 @@
             android:key="interfaceCategory"
             android:title="@string/interface_preferences">
 
-        <!-- xrnloops (XRNLOOPS.md): what a tap does, in place of Loop's "Toggle with short press"
+        <!-- xrnloop (XRNLOOP.md): what a tap does, in place of Loop's "Toggle with short press"
              switch (pref_short_toggle), which xrntap/XrnTap.kt keeps on. -->
         <ListPreference
                 android:dialogTitle="@string/xrntap_title"
@@ -118,7 +118,7 @@
 
     </PreferenceCategory>
 
-    <!-- xrnloops: sync with the home server (XRNLOOPS.md). These keys live in their own
+    <!-- xrnloop: sync with the home server (XRNLOOP.md). These keys live in their own
          preferences file, see XrnSyncSettings. -->
     <PreferenceCategory
             android:key="xrnsyncCategory"
@@ -202,7 +202,7 @@
             android:key="linksCategory"
             android:title="@string/links">
 
-        <!-- xrnloops: SettingsFragment opens this app's own About; an <intent> here would have
+        <!-- xrnloop: SettingsFragment opens this app's own About; an <intent> here would have
              to name a package, and the debug build's app id isn't the release one. -->
         <Preference
                 android:key="about"

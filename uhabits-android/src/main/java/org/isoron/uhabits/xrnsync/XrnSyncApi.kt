@@ -25,7 +25,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** The calls xrnloops-sync answers (see `server/xrnloops-sync.py`). Blocking; call off the main thread. */
+/** The calls xrnloop-sync answers (see `server/xrnloop-sync.py`). Blocking; call off the main thread. */
 class XrnSyncApi(private val baseUrl: String, user: String, password: String) {
     private val auth = "Basic " + Base64.encodeToString("$user:$password".toByteArray(), Base64.NO_WRAP)
 

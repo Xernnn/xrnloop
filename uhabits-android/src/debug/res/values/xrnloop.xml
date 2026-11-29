@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- xrnloop: the debug build's name on the launcher, beside the real xrnloop (XRNLOOP.md). -->
+<resources>
+    <string name="xrnloop_app_name" translatable="false">xrnloop debug</string>
+</resources>

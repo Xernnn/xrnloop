@@ -29,7 +29,7 @@ data class CreateRepetitionCommand(
     val date: LocalDate,
     val value: Int,
     /**
-     * xrnloops: null keeps the note the day has when this runs (XRNLOOPS.md). Nothing in the app
+     * xrnloop: null keeps the note the day has when this runs (XRNLOOP.md). Nothing in the app
      * writes a note since 2026-11-15, but the notes are kept, in the database and in sync, and a
      * new value mustn't blank one, even one sync brought in while a sheet was open.
      */

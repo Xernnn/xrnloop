@@ -49,7 +49,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * xrnloops: the number sheet itself, driven as a finger would (NoteSheet): its pad, − and + by the
+ * xrnloop: the number sheet itself, driven as a finger would (NoteSheet): its pad, − and + by the
  * habit's step, the quick keys, Save and the other ways out, a keyboard, and the yes/no sheet the
  * class also draws. What it writes is [org.isoron.uhabits.core.models.AmountPad]'s, tested there.
  */
