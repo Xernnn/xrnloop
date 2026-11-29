@@ -1,17 +1,17 @@
 /*
  * Copyright (C) 2026 the xrnrule authors
  *
- * This file is part of Loop Habit Tracker (the xrnloops fork). GPLv3 or later; see loop.js.
+ * This file is part of Loop Habit Tracker (the xrnloop fork). GPLv3 or later; see loop.js.
  */
 
-// The xrnloops web app: the phone's habit list on a big screen, a page per habit, an editor and
-// a weekly review, in xrnrule's look. It talks to xrnloops-sync next to it (`api/...`): the
+// The xrnloop web app: the phone's habit list on a big screen, a page per habit, an editor and
+// a weekly review, in xrnrule's look. It talks to xrnloop-sync next to it (`api/...`): the
 // whole history once, then a long-poll for changes, so a tick on the phone shows up here within
 // a few seconds. Writes are queued in localStorage until the server has them. The login is a
-// cookie the server sets (xrnloops-sync.py, "api/session"), which no script can read: the
+// cookie the server sets (xrnloop-sync.py, "api/session"), which no script can read: the
 // password is never kept.
 //
-// A day works as on the phone (XRNLOOPS.md, "The web app"): a click does what "Tap on a day"
+// A day works as on the phone (XRNLOOP.md, "The web app"): a click does what "Tap on a day"
 // says; held for a moment, a cross of keys opens around it, and dragging towards one and letting
 // go picks it (up ✓, down ✗, left skip, the middle ?). A right-click opens the same keys and
 // leaves them open. A day's note is kept as it is: nothing here shows or writes one since
@@ -23,12 +23,17 @@ import { ICONS, MARKS, UNITS_PER_EM } from "./icons.js";
 
 const BASE = new URL(".", location.href);
 const KEY_SIGNED_IN = "xrn.signedIn"; // a hint only: whether to try the cookie or show the form
-const KEY_OLD_AUTH = "xrnloops.auth"; // the password, as this page kept it before the cookie
-const KEY_PENDING = "xrnloops.pending";
-const KEY_QUEUE_OWNER = "xrnloops.pendingOwner";
-const KEY_DAY_START = "xrnloops.dayStartHour";
-const KEY_PREFS = "xrnloops.prefs";
+// The password, as this page kept it before the cookie (and before the app was xrnloop, so under
+// its old name). boot() trades it for the cookie and deletes it; renamed, one still kept in a
+// browser would never be found, and stay there.
+const KEY_OLD_AUTH = "xrnloops.auth";
+const KEY_PENDING = "xrnloop.pending";
+const KEY_QUEUE_OWNER = "xrnloop.pendingOwner";
+const KEY_DAY_START = "xrnloop.dayStartHour";
+const KEY_PREFS = "xrnloop.prefs";
 const TAP_CHOICES = ["tick", "cycle"];
+
+moveOldKeys();
 
 /** This browser's settings: the phone's "Tap on a day" and "reverse order", and the theme. */
 const prefs = { tap: "tick", todayRight: true, theme: "system", ...load(KEY_PREFS, {}) };
@@ -76,6 +81,50 @@ function save(key, value) {
   } catch {
     /* private window: the session still works, it just isn't remembered */
   }
+}
+
+/**
+ * Until 2026-11-30 the app was xrnloops, and this page kept its settings, its account and the
+ * writes it hadn't sent yet under "xrnloops." (the page at /xrnloops, the old path, is this one,
+ * and both share the browser's storage). Each moves to its new key once. A queue already under
+ * the new key takes in what a tab still running the old page queued meanwhile, the newer write of
+ * each record winning, so no write is lost to the rename; unless that tab was signed in to another
+ * account, whose writes must not go into this one's (as claimQueue drops them).
+ */
+function moveOldKeys() {
+  const old = (key) => "xrnloops." + key.slice(key.indexOf(".") + 1);
+  try {
+    const owners = [old(KEY_QUEUE_OWNER), KEY_QUEUE_OWNER].map((k) => localStorage.getItem(k));
+    const sameAccount = owners[0] == null || owners[1] == null || owners[0] === owners[1];
+    for (const key of [KEY_PREFS, KEY_DAY_START, KEY_QUEUE_OWNER, KEY_PENDING]) {
+      const raw = localStorage.getItem(old(key));
+      if (raw == null) continue;
+      const kept = localStorage.getItem(key);
+      if (kept == null) localStorage.setItem(key, raw);
+      else if (key === KEY_PENDING && sameAccount) {
+        localStorage.setItem(key, JSON.stringify(mergeQueues(JSON.parse(kept), JSON.parse(raw))));
+      }
+      localStorage.removeItem(old(key));
+    }
+  } catch {
+    /* unreadable or no storage: what the new keys have (or the defaults) is used */
+  }
+}
+
+/** Two saved queues as one: per record (a habit by uuid, a day by habit and date) the newer write. */
+function mergeQueues(a, b) {
+  const merge = (x, y, key) => {
+    const out = new Map();
+    for (const r of [...(x ?? []), ...(y ?? [])]) {
+      const there = out.get(key(r));
+      if (!there || r.mtime > there.mtime) out.set(key(r), r);
+    }
+    return [...out.values()];
+  };
+  return {
+    habits: merge(a?.habits, b?.habits, (r) => r.uuid),
+    entries: merge(a?.entries, b?.entries, (r) => `${r.habit} ${r.date}`),
+  };
 }
 
 function h(tag, attrs = {}, ...children) {
@@ -249,7 +298,7 @@ function stroke(name, cls = "") {
 }
 
 /**
- * An xrn app's tile (XRNLOOPS.md, "The family's tiles"): ours, or xrnrule's where this page
+ * An xrn app's tile (XRNLOOP.md, "The family's tiles"): ours, or xrnrule's where this page
  * names or links it. Below 24 px each takes the art drawn for 16 px, whose x stays readable.
  */
 function tile(app, size) {
@@ -623,7 +672,7 @@ async function startOrWait() {
     } catch (e) {
       if (e instanceof AuthError) return signOut("You were signed out. Sign in again.");
       document.getElementById("app").replaceChildren(h("div", { class: "wrap login" },
-        h("div", { class: "brand", role: "img", "aria-label": "xrnloops" }, tile("xrnloops", 64)),
+        h("div", { class: "brand", role: "img", "aria-label": "xrnloop" }, tile("xrnloop", 64)),
         h("p", {}, `Can't reach the server (${e instanceof TypeError ? "no answer" : e.message}).`),
         h("button", { class: "btn primary big", onclick: () => [...sleepers].forEach((wake) => wake()) }, "Try again")));
       await nap(Math.min(5000 * 2 ** failures, 60000));
@@ -938,7 +987,7 @@ function topBar(tab, ...actions) {
   const tabLink = (id, href, label) => h("a", { class: "tab", href, "aria-current": tab === id ? "page" : null }, label);
   return h("header", { class: "bar" },
     h("div", { class: "wrap" },
-      h("a", { class: "brand", href: "#/", title: "xrnloops", "aria-label": "xrnloops" }, tile("xrnloops", 30)),
+      h("a", { class: "brand", href: "#/", title: "xrnloop", "aria-label": "xrnloop" }, tile("xrnloop", 30)),
       h("nav", { class: "tabs", "aria-label": "Pages" }, tabLink("habits", "#/", "Habits"), tabLink("review", "#/review", "Review")),
       h("span", { class: "spacer" }),
       h("span", { id: "sync", style: { display: "contents" } }),
@@ -1009,7 +1058,7 @@ function loginView() {
   const button = h("button", { class: "btn primary big", type: "submit" }, "Sign in");
   form.append(h("div", {}, button));
   return h("div", { class: "wrap login" },
-    h("div", { class: "brand", role: "img", "aria-label": "xrnloops" }, tile("xrnloops", 64)),
+    h("div", { class: "brand", role: "img", "aria-label": "xrnloop" }, tile("xrnloop", 64)),
     form);
 }
 
@@ -1918,7 +1967,7 @@ function frequencyKind(num, den) {
  * opened on it (or a new one's defaults). Everything else is as stored then, not as the form
  * opened: the phone or xrnrule may have changed the reminder, archived it, reordered the list or
  * set its icon or timer meanwhile, or renamed it while only its colour was changed here. The
- * habit's own notes (`description`) have had no box since 2026-11-15 (XRNLOOPS.md), so they go
+ * habit's own notes (`description`) have had no box since 2026-11-15 (XRNLOOP.md), so they go
  * along as stored too, never blanked, as on the phone (EditHabitActivity).
  */
 function formHabit(uuid, data, f) {

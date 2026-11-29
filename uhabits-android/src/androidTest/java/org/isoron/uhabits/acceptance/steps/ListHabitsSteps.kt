@@ -97,8 +97,8 @@ object ListHabitsSteps {
                         val v = vg.getChildAt(i)
                         if (v is ViewGroup) stack.push(v)
                         if (cls.isInstance(v) && countRemaining > 0) {
-                            // xrnloops: touch opens the flick menu now and a long press the day's
-                            // sheet (XRNLOOPS.md); toggle as Loop's long press did.
+                            // xrnloop: touch opens the flick menu now and a long press the day's
+                            // sheet (XRNLOOP.md); toggle as Loop's long press did.
                             if (v is CheckmarkButtonView) v.performToggle() else v.performLongClick()
                             uiController.loopMainThreadUntilIdle()
                             countRemaining--

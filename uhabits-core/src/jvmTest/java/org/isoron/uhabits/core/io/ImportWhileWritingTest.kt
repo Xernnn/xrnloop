@@ -33,7 +33,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /**
- * xrnloops: an import goes on while another thread writes days, on a database that, like
+ * xrnloop: an import goes on while another thread writes days, on a database that, like
  * Android's, has one connection and lends it to a transaction's thread until it ends
  * ([OneConnection]). The import used to run inside one transaction (ImportDataTask) while it took
  * the habit list's and repositories' locks, which the other thread holds while it waits for the

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- xrnloops (XRNLOOPS.md): a habit page card, light xrn theme. The inset keeps the gap between cards inside
+<!-- xrnloop (XRNLOOP.md): a habit page card, light xrn theme. The inset keeps the gap between cards inside
      the background, so Loop's card margins stay as they are. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:insetLeft="2dp"

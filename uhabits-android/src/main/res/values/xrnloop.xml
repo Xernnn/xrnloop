@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- xrnloop: a distinct name so it can sit next to the store Loop while moving data over. -->
+<resources>
+    <string name="xrnloop_based_on" translatable="false">Based on Loop Habit Tracker, GPLv3</string>
+    <string name="xrnloop_app_name" translatable="false">xrnloop</string>
+</resources>

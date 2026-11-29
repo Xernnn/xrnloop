@@ -108,7 +108,7 @@ class RewireDBImporter(
     }
 
     private fun createCheckmarks(db: Database, habit: Habit, rewireHabitId: Int) {
-        val entries = mutableListOf<Entry>() // xrnloops: written in one go (see LoopDBImporter)
+        val entries = mutableListOf<Entry>() // xrnloop: written in one go (see LoopDBImporter)
         db.query(
             "select distinct date from checkins where habit_id=? and type=2",
             rewireHabitId.toString()

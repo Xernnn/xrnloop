@@ -102,7 +102,7 @@ fun ViewGroup.buildToolbar(): Toolbar {
 fun View.showMessage(msg: String) {
     try {
         val snackbar = Snackbar.make(this, msg, Snackbar.LENGTH_SHORT)
-        XrnSnackbar.style(snackbar) // xrnloops (XRNLOOPS.md)
+        XrnSnackbar.style(snackbar) // xrnloop (XRNLOOP.md)
         snackbar.show()
     } catch (e: IllegalArgumentException) {
         return
@@ -157,7 +157,7 @@ fun View.setupToolbar(
     theme: Theme,
     displayHomeAsUpEnabled: Boolean = true
 ) {
-    toolbar.elevation = 0f // xrnloops: the bar is part of the page (XRNLOOPS.md)
+    toolbar.elevation = 0f // xrnloop: the bar is part of the page (XRNLOOP.md)
     val res = StyledResources(context)
     toolbar.title = title
     val toolbarColor = if (!res.getBoolean(R.attr.useHabitColorAsPrimary)) {
@@ -248,7 +248,7 @@ fun View.applyToolbarInsets() {
         val systemBarsInsets = insets.getInsets(WindowInsetsCompat.Type.systemBars())
         val displayCutoutInsets = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
         val top = maxOf(systemBarsInsets.top, displayCutoutInsets.top)
-        view.setPadding(view.paddingLeft, top, view.paddingRight, 0) // xrnloops: keep the bar's end inset
+        view.setPadding(view.paddingLeft, top, view.paddingRight, 0) // xrnloop: keep the bar's end inset
         insets
     }
 }

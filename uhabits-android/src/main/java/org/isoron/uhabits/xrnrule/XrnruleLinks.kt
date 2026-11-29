@@ -55,7 +55,7 @@ import java.util.concurrent.Executors
 object XrnruleLinksContract {
     const val AUTHORITY = "com.xern.xrnrule.links"
     const val PATH_LINKS = "links"
-    const val ACTION_LINKS_CHANGED = "com.xern.xrnloops.action.LINKS_CHANGED"
+    const val ACTION_LINKS_CHANGED = "com.xern.xrnloop.action.LINKS_CHANGED"
 
     /** The habit's id: Loop's `uuid`, which xrnrule's habit list shares through the habit server. */
     const val COLUMN_HABIT_UUID = "habit_uuid"

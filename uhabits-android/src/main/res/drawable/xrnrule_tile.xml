@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- xrnloops (XRNLOOPS.md): xrnrule's tile, where this app names or links xrnrule (the blocks
+<!-- xrnloop (XRNLOOP.md): xrnrule's tile, where this app names or links xrnrule (the blocks
      behind a habit's lock, the welcome screen). As xrnrule's extension/icons/icon.svg draws it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"

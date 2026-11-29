@@ -68,7 +68,7 @@ class EntryButtonViewTest : BaseViewTest() {
         assertRendersUnchecked()
     }
 
-    // xrnloops: a tap ticks or cycles, as "Tap on a day" says (XrnTap); the choice that opened
+    // xrnloop: a tap ticks or cycles, as "Tap on a day" says (XrnTap); the choice that opened
     // the day's note went on 2026-11-15, and Loop's switch alone no longer opens anything.
     @Test
     fun testClick_withShortToggleDisabled() {
@@ -84,7 +84,7 @@ class EntryButtonViewTest : BaseViewTest() {
         assertTrue(toggled and !edited)
     }
 
-    // xrnloops: a long click only comes from accessibility services now (touch opens the flick
+    // xrnloop: a long click only comes from accessibility services now (touch opens the flick
     // menu), and it opens Loop's menu whatever a tap does.
     @Test
     fun testLongClick_withShortToggleDisabled() {

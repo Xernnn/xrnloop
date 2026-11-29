@@ -53,7 +53,7 @@ class HabitMatcherTest : BaseUnitTest() {
         // Match by question only
         assertMatches(habits, "run", listOf(running, run10k))
 
-        // xrnloops: not by the habit's notes, which nothing shows since 2026-11-15 (XRNLOOPS.md)
+        // xrnloop: not by the habit's notes, which nothing shows since 2026-11-15 (XRNLOOP.md)
         assertMatches(habits, "jog", emptyList())
         assertMatches(habits, "mindfulness", emptyList())
 

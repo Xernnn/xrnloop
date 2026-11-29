@@ -77,7 +77,7 @@ class HabitsTest : BaseUserInterfaceTest() {
         verifyDoesNotDisplayText("Half typed")
     }
 
-    // xrnloops: the form has no Notes box since 2026-11-15, so no test types in one (XRNLOOPS.md).
+    // xrnloop: the form has no Notes box since 2026-11-15, so no test types in one (XRNLOOP.md).
     @Test
     @Throws(Exception::class)
     fun shouldCreateHabit() {

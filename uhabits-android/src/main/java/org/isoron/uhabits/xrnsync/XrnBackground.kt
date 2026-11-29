@@ -69,7 +69,7 @@ object XrnBackground {
     fun batteryExempt(context: Context): Boolean =
         context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
 
-    /** Android's own question, "let xrnloops always run in the background?"; the list of apps if it can't be asked. */
+    /** Android's own question, "let xrnloop always run in the background?"; the list of apps if it can't be asked. */
     @SuppressLint("BatteryLife") // installed by hand, never through Play, whose policy this check is
     fun askBattery(context: Context) {
         val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))

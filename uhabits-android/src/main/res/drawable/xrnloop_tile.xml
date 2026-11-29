@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- xrnloops (XRNLOOPS.md): our tile, where the app's name was (the list's bar, About). The family
+<!-- xrnloop (XRNLOOP.md): our tile, where the app's name was (the list's bar, About). The family
      tile as web/icon.svg draws it, in its 100 x 100 space: the green, the black x, the loop. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="30dp"

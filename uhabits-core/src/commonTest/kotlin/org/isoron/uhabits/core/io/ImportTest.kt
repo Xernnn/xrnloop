@@ -114,10 +114,10 @@ class ImportTest : BaseUnitTest() {
         assertTrue(isChecked(habit, 2016, 3, 14))
         assertTrue(isChecked(habit, 2016, 3, 16))
         assertFalse(isChecked(habit, 2016, 3, 17))
-        assertEquals(1.0, habit.step) // xrnloops: a store Loop's backup has none
+        assertEquals(1.0, habit.step) // xrnloop: a store Loop's backup has none
     }
 
-    // xrnloops: a backup made here brings each habit's step back (migrations/26.sql).
+    // xrnloop: a backup made here brings each habit's step back (migrations/26.sql).
     @Test
     fun testLoopDBKeepsTheStep() = runTest {
         val file = fileOpener.openUserFile("test-step-backup.db")

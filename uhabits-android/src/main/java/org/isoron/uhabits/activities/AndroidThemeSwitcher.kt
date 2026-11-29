@@ -54,7 +54,7 @@ constructor(
         }
     }
 
-    // xrnloops: the xrn family themes (res/values/xrn_app_theme.xml, xrnlook/XrnThemes.kt).
+    // xrnloop: the xrn family themes (res/values/xrn_app_theme.xml, xrnlook/XrnThemes.kt).
     override fun applyDarkTheme() {
         currentTheme = XrnDarkTheme()
         context.setTheme(R.style.XrnAppThemeDark)

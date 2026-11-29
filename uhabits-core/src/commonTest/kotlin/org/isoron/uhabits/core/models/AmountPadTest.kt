@@ -28,7 +28,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** xrnloops: the number sheet's pad ([AmountPad]): typing, + and −, and what closing writes. */
+/** xrnloop: the number sheet's pad ([AmountPad]): typing, + and −, and what closing writes. */
 class AmountPadTest {
 
     private fun AmountPad.type(keys: String) = keys.map {

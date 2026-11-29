@@ -59,8 +59,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Two-way sync of every habit and entry with xrnloops-sync on the home server, so the web app
- * and this phone show the same thing (XRNLOOPS.md, "Sync").
+ * Two-way sync of every habit and entry with xrnloop-sync on the home server, so the web app
+ * and this phone show the same thing (XRNLOOP.md, "Sync").
  *
  * Local changes are found by diffing the habit list against a snapshot of what the server last
  * agreed to (`files/xrnsync-snapshot.json`), not by watching commands: that also catches a
@@ -777,7 +777,7 @@ data class EntryData(val value: Int, val notes: String) {
 
 data class ReminderData(val hour: Int, val minute: Int, val days: Int)
 
-/** A habit's synced fields, in the server's terms (`server/xrnloops-sync.py`). */
+/** A habit's synced fields, in the server's terms (`server/xrnloop-sync.py`). */
 data class HabitData(
     val name: String,
     val question: String,

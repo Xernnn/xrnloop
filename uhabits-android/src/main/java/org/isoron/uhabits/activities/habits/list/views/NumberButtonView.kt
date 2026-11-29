@@ -104,20 +104,20 @@ class NumberButtonView(
             invalidate()
         }
 
-    /** xrnloops: the habit's step, as an entry (×1000), for the flick's + and − keys. */
+    /** xrnloop: the habit's step, as an entry (×1000), for the flick's + and − keys. */
     var step = 1000
 
     var onEdit: () -> Unit = { }
 
-    /** xrnloops: a value picked in the flick menu, stored as Loop stores it (×1000). */
+    /** xrnloop: a value picked in the flick menu, stored as Loop stores it (×1000). */
     var onToggle: (Int) -> Unit = { _ -> }
 
-    /** xrnloops: the flick's + (1) or − (-1): that many steps, on the day as it is stored. */
+    /** xrnloop: the flick's + (1) or − (-1): that many steps, on the day as it is stored. */
     var onStep: (Int) -> Unit = { _ -> }
 
     private var drawer: Drawer = Drawer(context)
 
-    // xrnloops: a short hold opens the flick menu (XRNLOOPS.md); a tap still opens the dialog.
+    // xrnloop: a short hold opens the flick menu (XRNLOOP.md); a tap still opens the dialog.
     // Touch goes through it; the listeners stay for accessibility services.
     private val flick = NumberFlick.gesture(this)
 
@@ -244,7 +244,7 @@ class NumberButtonView(
                 rect.offset(0f, 1.3f * em)
                 canvas.drawText(trimmedUnits, rect.centerX(), rect.centerY(), pUnit)
             }
-            // xrnloops: no dot for a day's note, which nothing shows since 2026-11-15.
+            // xrnloop: no dot for a day's note, which nothing shows since 2026-11-15.
         }
     }
 }

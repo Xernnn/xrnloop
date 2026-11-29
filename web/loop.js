@@ -2,7 +2,7 @@
  * Copyright (C) 2016-2025 Álinson Santos Xavier <git@axavier.org>
  * Copyright (C) 2026 the xrnrule authors
  *
- * This file is part of Loop Habit Tracker (the xrnloops fork).
+ * This file is part of Loop Habit Tracker (the xrnloop fork).
  *
  * Loop Habit Tracker is free software: you can redistribute it and/or modify it under the
  * terms of the GNU General Public License as published by the Free Software Foundation, either
@@ -38,7 +38,7 @@ export function dayStr(n) {
 let dayStart = 0;
 
 /**
- * The hour the phone's day starts: 3 with xrnloops' "Extend the day past midnight" on, else 0.
+ * The hour the phone's day starts: 3 with xrnloop's "Extend the day past midnight" on, else 0.
  * Until then "today" is still the day before, as on the phone (the server passes it along).
  */
 export function setDayStartHour(hour) {

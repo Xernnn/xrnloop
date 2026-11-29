@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 the xrnrule authors
 #
-# This file is part of Loop Habit Tracker (the xrnloops fork).
+# This file is part of Loop Habit Tracker (the xrnloop fork).
 #
 # Loop Habit Tracker is free software: you can redistribute it and/or modify it under the terms
 # of the GNU General Public License as published by the Free Software Foundation, either version
 # 3 of the License, or (at your option) any later version. It is distributed WITHOUT ANY
 # WARRANTY; see the GNU General Public License for more details: <http://www.gnu.org/licenses/>.
-"""xrnloops sync server: habits and their daily entries, behind HTTP Basic auth.
+"""xrnloop sync server: habits and their daily entries, behind HTTP Basic auth.
 
-The phone's xrnloops and the web app (served from `web/`) both read and write here, and xrnrule
+The phone's xrnloop and the web app (served from `web/`) both read and write here, and xrnrule
 on the phone and the laptop reads the same feed. Made to run on a small home server
-next to Radicale, published under a path (e.g. /xrnloops) by a reverse proxy such as Tailscale
+next to Radicale, published under a path (e.g. /xrnloop) by a reverse proxy such as Tailscale
 Funnel. Standard library only, plus `bcrypt` to read an htpasswd file (Radicale's works as-is).
 
 Records are habits (by uuid) and entries (by habit uuid + day). Each carries the writer's
@@ -21,7 +21,7 @@ carries its `seq`; a write that names the version it was made from (`baseSeq`) i
 that is still the stored version, whatever the clocks say, and is otherwise rejected with the
 newer one. xrnrule writes this way, so an amount it adds on top of an old value gets added again
 to the new one instead of replacing it. A habit write keeps the stored value of every field it
-leaves out, so an older client (xrnloops) can't wipe fields it doesn't know (`icon`, `timer`).
+leaves out, so an older client (xrnloop) can't wipe fields it doesn't know (`icon`, `timer`).
 
     POST /api/changes          {"habits": [...], "entries": [...], "ifAbsent": false,
                                 "dayStartHour": 0, "epoch": E, "since": N}
@@ -56,7 +56,7 @@ send. It's signed with `session.key`, made next to the users file on first start
 xrnrule-sync shares (its status page is on the same host), so either sign-in works for both. A
 new password ends every session; so does deleting session.key. Signing out ends that one cookie:
 its SHA-256 goes on `signed-out.json` beside session.key until it would have run out, a list that
-xrnhub, xrnrule-sync and xrninsta (which take the same cookie) also write to and refuse.
+xrnhub, xrnrule-sync and xrnins (which take the same cookie) also write to and refuse.
 
     habit:  {"uuid", "mtime", "deleted", "seq", "data": {"name", "question", "description",
              "color", "freqNum", "freqDen", "type", "targetType", "targetValue", "step", "unit",
@@ -65,17 +65,17 @@ xrnhub, xrnrule-sync and xrninsta (which take the same cookie) also write to and
     entry:  {"habit", "date": "YYYY-MM-DD", "value", "notes", "mtime", "seq"}
 
 `icon` and `timer` are xrnrule's: an icon name, and whether a numerical habit counts minutes
-with its focus timer. `step` (2026-11-15) is what xrnloops' number flick adds with + and takes
+with its focus timer. `step` (2026-11-15) is what xrnloop's number flick adds with + and takes
 off with −, in the habit's unit; more than 0, and 1 when a write never gave one. A habit stored
 before it comes back without it until it is next written, and clients read that as 1; a write
-that leaves it out (xrnrule, an older xrnloops) keeps the stored one, as for any field. Writes
+that leaves it out (xrnrule, an older xrnloop) keeps the stored one, as for any field. Writes
 may add "baseSeq" to any record (see above).
 
 Entry values are Loop's: UNKNOWN=-1, NO=0, YES_AUTO=1, YES_MANUAL=2, SKIP=3; numerical habits
 store the amount x1000.
 
 Habits that tick themselves (optional). With a file at --auto (default
-~/.config/xrnloops/auto.json), the server asks a personal hub (xrnhub's read-only /api/v1) every
+~/.config/xrnloop/auto.json), the server asks a personal hub (xrnhub's read-only /api/v1) every
 two minutes whether a habit's day already shows what the habit stands for, and ticks it:
 
     {"user": "alex", "hub": "http://127.0.0.1:5238", "token": "xrnhub_...",
@@ -96,8 +96,8 @@ says `"missed": "no"`: as its day ends, a day with nothing entered is settled on
 was missed (a tick if it was done in the day's last minutes), and never looked at again, so
 whatever you make of that day afterwards stays. See auto_round.
 
-    python3 xrnloops-sync.py --data ~/xrnloops-sync/data --users ~/.config/xrn-sync/users \
-        --web ~/xrnloops-sync/web
+    python3 xrnloop-sync.py --data ~/xrnloop-sync/data --users ~/.config/xrn-sync/users \
+        --web ~/xrnloop-sync/web
 """
 import argparse
 import base64
@@ -136,7 +136,11 @@ GONE_CHECK_S = 1  # how often a long-poll looks whether its caller is still ther
 FAIL_LIMIT = 10  # wrong logins from one address within FAIL_WINDOW_S, then 429 until they age out
 FAIL_WINDOW_S = 15 * 60
 PAGE_ROWS = 5000
-PREFIX = "/xrnloops"
+PREFIX = "/xrnloop"
+SERVICE = "xrnloop"  # what device-tokens.json calls this server
+# Its name until 2026-11-30: tokens made for it still sign in here, until each is made again
+# under SERVICE (xrn-device) or the owner drops the name from them.
+OLD_SERVICE_NAMES = ("xrnloops",)
 SESSION_COOKIE = "xrn_session"
 SESSION_S = 30 * 86400
 
@@ -392,7 +396,7 @@ def session_mac(body, tag):
 
 def signed_out_path():
     """The cookies signed out on any server that shares the users file and session.key (xrnhub,
-    xrnrule-sync and xrninsta too): {sha256 of the cookie: when it would have run out}, beside them."""
+    xrnrule-sync and xrnins too): {sha256 of the cookie: when it would have run out}, beside them."""
     return os.path.join(os.path.dirname(args.users), "signed-out.json")
 
 
@@ -544,23 +548,24 @@ class DeviceTokens:
     users file, which no server writes:
 
         {"tokens": [{"id": "<8 hex>", "user": "alex", "device": "laptop",
-                     "services": ["xrnloops", "xrnrule"], "sha256": "<SHA-256 of the secret, hex>",
+                     "services": ["xrnloop", "xrnrule"], "sha256": "<SHA-256 of the secret, hex>",
                      "created": <unix seconds>}]}
 
     Only the secret's SHA-256 is kept, so a copy of the file signs no one in; the secret is 32
     random bytes, which no guessing reaches, so no bcrypt is paid per request. The file is read
     again whenever it (or the users file) changes, so a revoked token is refused from its next
     request on. One that can't be read lets no token in; the password still works. A token signs
-    in as its user only while the users file lists them, and only to the services it names. When
-    each was last used here goes to device-seen/<service>.json beside it, at most every
-    DEVICE_SEEN_S, never on every request."""
+    in as its user only while the users file lists them, and only to the services it names: this
+    one by [service] or by one of [old_names], what it was called before. When each was last used
+    here goes to device-seen/<service>.json beside it, at most every DEVICE_SEEN_S, never on
+    every request."""
 
-    def __init__(self, users_path, service):
+    def __init__(self, users_path, service, old_names=()):
         folder = os.path.dirname(os.path.abspath(users_path))
         self.path = os.path.join(folder, "device-tokens.json")
         self.seen_path = os.path.join(folder, "device-seen", f"{service}.json")
         self.users_path = users_path
-        self.service = service
+        self.names = {service, *old_names}
         self.lock = threading.Lock()
         self.stamps = None  # the two files' (inode, mtime, size) [tokens] was read from
         self.tokens = {}  # id -> entry, of users the users file lists
@@ -627,7 +632,7 @@ class DeviceTokens:
                                     entry["sha256"] if entry else DEVICE_SPARE)
         if not (entry and right):
             return None, False
-        if self.service not in entry["services"]:
+        if not self.names & entry["services"]:
             return None, True
         self.note(token_id)
         return entry["user"], False
@@ -665,7 +670,7 @@ def device_tokens():
     """The device logins beside the users file in use."""
     global devices
     if devices is None or devices.users_path != args.users:
-        devices = DeviceTokens(args.users, "xrnloops")
+        devices = DeviceTokens(args.users, SERVICE, OLD_SERVICE_NAMES)
     return devices
 
 
@@ -1247,7 +1252,7 @@ LOG_ESCAPES = str.maketrans({**{c: f"\\x{c:02x}" for c in (*range(0x20), *range(
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "xrnloops-sync/1"
+    server_version = "xrnloop-sync/1"
     sys_version = ""  # the Server header named the Python version too
     timeout = 120  # seconds of silence before a connection is dropped, so a stalled client can't hold a thread
 
@@ -1347,13 +1352,13 @@ class Handler(BaseHTTPRequestHandler):
                 settle_guess(addr, (basic_login(password) or ("",))[0], right)
         if elsewhere:
             # Its secret was right, so it guessed nothing; a 401 would say the token is wrong.
-            self.send(403, "this device's login doesn't reach xrnloops")
+            self.send(403, f"this device's login doesn't reach {SERVICE}")
             return None
         if not user:
             if password:  # a request with none guessed nothing, and needn't hold a thread for it
                 time.sleep(FAIL_DELAY_S)
             # The web app logs in with its own form: a challenge would pop the browser's dialog.
-            challenge = {} if self.headers.get("X-Xrn-Client") else {"WWW-Authenticate": 'Basic realm="xrnloops"'}
+            challenge = {} if self.headers.get("X-Xrn-Client") else {"WWW-Authenticate": 'Basic realm="xrnloop"'}
             self.send(401, "login required", headers=challenge)
             return None
         return user
@@ -1490,7 +1495,7 @@ def main():
     p.add_argument("--users", required=True, help="htpasswd file with bcrypt hashes")
     p.add_argument("--web", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web"),
                    help="the web app's folder")
-    p.add_argument("--auto", default="~/.config/xrnloops/auto.json",
+    p.add_argument("--auto", default="~/.config/xrnloop/auto.json",
                    help="rules for habits that tick themselves from a personal hub; none without the file")
     args = p.parse_args()
     args.data = os.path.expanduser(args.data)
@@ -1503,7 +1508,7 @@ def main():
     srv = ThreadingHTTPServer((args.host, args.port), Handler)
     srv.daemon_threads = True
     threading.Thread(target=auto_loop, args=(os.path.expanduser(args.auto),), daemon=True).start()
-    sys.stderr.write(f"xrnloops-sync on http://{args.host}:{args.port}, data in {args.data}\n")
+    sys.stderr.write(f"xrnloop-sync on http://{args.host}:{args.port}, data in {args.data}\n")
     srv.serve_forever()
 
 

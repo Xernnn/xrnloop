@@ -26,7 +26,7 @@ import java.nio.ByteBuffer
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * xrnloops: MiSans Latin 4.007's static Bold and Heavy files draw an ampersand where "@" should
+ * xrnloop: MiSans Latin 4.007's static Bold and Heavy files draw an ampersand where "@" should
  * be (as on the web, web/test/fonts.test.mjs). Titles and the family's weight 800 are MiSans Bold,
  * so it comes from the variable font at its Bold, which draws "@".
  */

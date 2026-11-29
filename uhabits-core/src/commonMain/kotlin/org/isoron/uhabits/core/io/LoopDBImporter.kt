@@ -99,7 +99,7 @@ class LoopDBImporter(
             habit = habitList.getByUUID(habitData.uuid)!!
             val entries = habit.originalEntries
 
-            // xrnloops: one write for the habit's entries (XRNLOOPS.md), not a transaction held
+            // xrnloop: one write for the habit's entries (XRNLOOP.md), not a transaction held
             // around the whole import, which deadlocked with any thread that waited for the
             // database while holding a lock the import needed next.
             val changed = mutableListOf<Entry>()
@@ -151,7 +151,7 @@ class LoopDBImporter(
                     targetType = stmt.getIntOrNull(15) ?: 0,
                     unit = stmt.getTextOrNull(16) ?: "",
                     uuid = stmt.getTextOrNull(17),
-                    // xrnloops: a store Loop's backup has none; migrations/26.sql made it 1
+                    // xrnloop: a store Loop's backup has none; migrations/26.sql made it 1
                     step = stmt.getRealOrNull(18) ?: 1.0
                 )
             )

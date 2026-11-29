@@ -48,7 +48,7 @@ data class ShowHabitState(
     val color: PaletteColor = PaletteColor(1),
     val subtitle: SubtitleCardState,
     val overview: OverviewCardState,
-    // xrnloops: no Notes card since 2026-11-15; the habit keeps its description (XRNLOOPS.md).
+    // xrnloop: no Notes card since 2026-11-15; the habit keeps its description (XRNLOOP.md).
     val target: TargetCardState,
     val streaks: StreakCardState,
     val scores: ScoreCardState,

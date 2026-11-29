@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- xrnloops (XRNLOOPS.md): a day's value (xrnnote/NoteSheet.kt), and asking before a habit form is thrown away. -->
+<!-- xrnloop (XRNLOOP.md): a day's value (xrnnote/NoteSheet.kt), and asking before a habit form is thrown away. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="xrnnote_done">Done</string>
     <string name="xrnnote_not_done">Not done</string>

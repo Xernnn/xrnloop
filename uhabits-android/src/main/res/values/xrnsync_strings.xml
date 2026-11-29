@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- xrnloops only (XRNLOOPS.md): English, not sent to Loop's translators. -->
+<!-- xrnloop only (XRNLOOP.md): English, not sent to Loop's translators. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="xrnsync_title">Sync with home server</string>
     <string name="xrnsync_url">Server address</string>
-    <string name="xrnsync_url_hint">The xrnloops-sync address, e.g. https://your-server/xrnloops</string>
+    <string name="xrnsync_url_hint">The xrnloop-sync address, e.g. https://your-server/xrnloop</string>
     <string name="xrnsync_user">User</string>
     <string name="xrnsync_password">Password</string>
     <string name="xrnsync_password_set">Set</string>

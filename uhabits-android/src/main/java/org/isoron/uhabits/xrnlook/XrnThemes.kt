@@ -64,7 +64,7 @@ object XrnFonts {
 
 /** The list's bar as the family has it: our tile where the app's name was, and no title. */
 fun Toolbar.showTile() {
-    logo = ContextCompat.getDrawable(context, R.drawable.xrnloops_tile)
-    logoDescription = context.getString(R.string.xrnloops_app_name)
+    logo = ContextCompat.getDrawable(context, R.drawable.xrnloop_tile)
+    logoDescription = context.getString(R.string.xrnloop_app_name)
     title = null
 }

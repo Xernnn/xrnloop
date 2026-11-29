@@ -25,8 +25,8 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * xrnloops: the debug build installs beside the real app under its own id, and a tick there must
- * not unlock anything. xrnrule only talks to com.xern.xrnloops; on this side the debug manifest
+ * xrnloop: the debug build installs beside the real app under its own id, and a tick there must
+ * not unlock anything. xrnrule only talks to com.xern.xrnloop; on this side the debug manifest
  * takes out the permission that guards the link, the request for it and the view of xrnrule.
  * Declaring that permission under another signing key would also refuse the install outright.
  */

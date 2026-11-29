@@ -1,12 +1,12 @@
 <p align="center"><img src="web/icon.svg" width="72" alt=""></p>
-<h1 align="center">xrnloops</h1>
+<h1 align="center">xrnloop</h1>
 
-xrnloops is a fork of [Loop Habit Tracker](https://github.com/iSoron/uhabits), the open-source
+xrnloop is a fork of [Loop Habit Tracker](https://github.com/iSoron/uhabits), the open-source
 Android habit tracker by Álinson S. Xavier (iSoron) and its contributors. It keeps Loop's habits,
 scores, streaks, schedules, reminders and widgets, and adds three things Loop doesn't have: two-way
 sync with a small server of your own, a web app for ticking and reviewing habits on a laptop, and a
 link to xrnrule, an app blocker whose blocks unlock when habits are done. It installs next to the
-store Loop as its own app (`com.xern.xrnloops`) and never talks to Loop's author or any third-party
+store Loop as its own app (`com.xern.xrnloop`) and never talks to Loop's author or any third-party
 service. The phone app is Kotlin on Android Views, as Loop is, for Android 9 and later; the server
 is one Python file; the web app is plain JavaScript with no build step. Version 2.3.6.
 
@@ -16,7 +16,7 @@ Loop, and Loop's authors neither make nor endorse it.
 ## Screenshots
 
 The phone app, on a real phone, with made-up habits from a backup file, installed as the debug
-build (`com.xern.xrnloops.debug`) beside the real one:
+build (`com.xern.xrnloop.debug`) beside the real one:
 
 | ![The habit list on the phone](docs/screenshots/android-list.png) | ![A number habit's page: target, score and history](docs/screenshots/android-habit.png) | ![Further down: calendar, best streaks and frequency](docs/screenshots/android-habit2.png) |
 |---|---|---|
@@ -111,7 +111,7 @@ The same pages at phone width in the dark theme.
   write carries the stored one forward, so nothing is lost.
 - **Loop's links out.** Rate this app, Help & FAQ, Generate bug report, and the About rows that
   pointed at Loop's author, store listing, translation site and privacy policy. About names
-  xrnloops, says it is based on Loop Habit Tracker, GPLv3, and keeps Loop's credits.
+  xrnloop, says it is based on Loop Habit Tracker, GPLv3, and keeps Loop's credits.
 - **Other apps ticking habits.** Loop's widget receiver and its Tasker/Locale plugin are no longer
   exported, since a tick here can earn an unlock in xrnrule. Widgets and notifications still work
   through the app's own intents.
@@ -122,7 +122,7 @@ Among them: "today" going stale when the app outlives midnight in the background
 monthly number habit counting as completed only when one day held the whole target; reminders
 crashing under the new app id; a crash when two threads used the database at once; an import that
 could deadlock the app; a gap under a random row of the list; and the Android unit tests not
-compiling. [XRNLOOPS.md](XRNLOOPS.md) has each change, why, and where it is.
+compiling. [XRNLOOP.md](XRNLOOP.md) has each change, why, and where it is.
 
 ## What stays Loop's
 
@@ -137,7 +137,7 @@ longer imports into the store Loop, which reads up to 25. A store Loop backup st
 
 ## Sync
 
-`server/xrnloops-sync.py` keeps each user's habits in one SQLite file. A record is a habit (by
+`server/xrnloop-sync.py` keeps each user's habits in one SQLite file. A record is a habit (by
 uuid) or one habit's day, each stamped with the writer's clock (`mtime`); the last write wins per
 record, and every accepted write takes the next sequence number. A client asks for everything after
 the last number it saw (`GET /api/changes?since=N`, with `&wait=S` to long-poll) and sends its own
@@ -163,18 +163,18 @@ habits are done.
 - **Logins** are an htpasswd file of bcrypt hashes (Radicale's works as-is). Ten wrong passwords
   from one address in 15 minutes get 429 until they age out (an IPv6 address counts as its /64).
 
-On the home server it runs as a runit service behind Tailscale Funnel at `/xrnloops`, and shares its
+On the home server it runs as a runit service behind Tailscale Funnel at `/xrnloop`, and shares its
 users file and session key with the other xrn sync servers, so one sign-in covers them. The full
 design, including how a round survives a stop halfway, a restored server or a lost phone, is in
-[XRNLOOPS.md](XRNLOOPS.md#sync-and-the-web-app).
+[XRNLOOP.md](XRNLOOP.md#sync-and-the-web-app).
 
 ## Working with xrnrule
 
 xrnrule, a separate app, blocks apps and sites until habits are done. The two apps talk only
 through Android IPC and the sync server, and xrnrule contains no Loop code:
 
-- After every change xrnloops broadcasts `com.xern.xrnrule.action.HABITS_CHANGED`; xrnrule asks it
-  to sync (`call("sync")` on `content://com.xern.xrnloops.provider`) and then reads the server.
+- After every change xrnloop broadcasts `com.xern.xrnrule.action.HABITS_CHANGED`; xrnrule asks it
+  to sync (`call("sync")` on `content://com.xern.xrnloop.provider`) and then reads the server.
 - xrnrule answers `content://com.xern.xrnrule.links/links` with every block that uses a habit, and
   broadcasts `LINKS_CHANGED` when one changes; that is where the locks come from. The web app works
   the same rows out from xrnrule-sync's shared state on the same server (`/xrnrule/state`).
@@ -184,7 +184,7 @@ through Android IPC and the sync server, and xrnrule contains no Loop code:
 
 "Done" for xrnrule means a manual ✓ on a yes/no habit, or the day's share of an "at least" target
 reached; Loop's auto-filled ✓, skips and "at most" habits never count. The contract, and the files
-on both sides that mirror each other, are in [XRNLOOPS.md](XRNLOOPS.md#the-contract).
+on both sides that mirror each other, are in [XRNLOOP.md](XRNLOOP.md#the-contract).
 
 ## Build and test
 
@@ -194,7 +194,7 @@ Gradle needs JDK 17 and Android SDK platform 36 (point `local.properties` at the
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk
 ./gradlew :uhabits-core:jvmTest :uhabits-android:testDebugUnitTest :uhabits-android:ktlintCheck
 ./gradlew :uhabits-android:testDebugUnitTest --tests '*XrnTapTest'   # one class
-python3 -m unittest server/test_xrnloops_sync.py                      # the sync server (needs bcrypt)
+python3 -m unittest server/test_xrnloop_sync.py server/test_deploy.py  # the sync server (needs bcrypt), deploy.sh
 node --test web/test                                                  # the web app, under node
 ./gradlew :uhabits-android:assembleRelease                            # the APK, shrunk by R8
 adb install -r uhabits-android/build/outputs/apk/release/uhabits-android-release.apk
@@ -205,7 +205,7 @@ repo: `storeFile`, `storePassword`, `keyAlias`, `keyPassword`) when that file ex
 debug builds use the machine's debug key and release builds come out unsigned. It has to be the key
 xrnrule is signed with, or the second install fails with `INSTALL_FAILED_DUPLICATE_PERMISSION`.
 
-The debug build is a separate app, `com.xern.xrnloops.debug` ("xrnloops debug"), with its own
+The debug build is a separate app, `com.xern.xrnloop.debug` ("xrnloop debug"), with its own
 habits and settings, so it installs beside the real one without touching it. xrnrule doesn't talk
 to it, and it has no server address and doesn't sync until you sign in.
 
@@ -215,12 +215,12 @@ instrumented tests and the server's tests on every push (`.github/workflows/test
 
 ## Sync server
 
-`server/xrnloops-sync.py` is one Python 3 file, standard library plus `bcrypt`. To try it and the
+`server/xrnloop-sync.py` is one Python 3 file, standard library plus `bcrypt`. To try it and the
 web app locally:
 
 ```sh
 python3 -c 'import bcrypt; print("me:" + bcrypt.hashpw(b"pass", bcrypt.gensalt()).decode())' > /tmp/users
-python3 server/xrnloops-sync.py --data /tmp/xrnloops-data --users /tmp/users --port 5234
+python3 server/xrnloop-sync.py --data /tmp/xrnloop-data --users /tmp/users --port 5234
 # then open http://127.0.0.1:5234/ and sign in as me / pass
 ```
 
@@ -228,17 +228,22 @@ It serves `web/` at its root (`--web` to point elsewhere) and `GET /health` for 
 web app's locks and the review's xrnrule card come from xrnrule-sync at `../xrnrule/` on the same
 host; without it the list has no locks and the card says it can't reach xrnrule.
 `server/deploy.sh [ssh-host]` runs the server's and the web app's tests, copies the server and
-`web/` together to a Termux + runit host, restarts the service and waits for `/health`; the data is
-left alone.
+`web/` together to a Termux + runit host, writes the service's run script, restarts it, waits for
+`/health` and publishes `/xrnloop` with Tailscale Funnel; the data is left alone. Its first run on a
+server from before the app's rename moves that over too ([XRNLOOP.md](XRNLOOP.md#moving-over-from-xrnloops)).
 
 ## Moving your habits over from the store Loop
 
 1. In the store Loop: Settings → Export full backup.
-2. In xrnloops: Settings → Import data, and pick that file (or, if the habits are already on the
+2. In xrnloop: Settings → Import data, and pick that file (or, if the habits are already on the
    server, sign in on the welcome screen).
-3. In xrnrule, open a habit block's checklist and tap Link xrnloops habit.
+3. In xrnrule, open a habit block's checklist and tap Link xrnloop habit.
 
 The two apps don't interfere, so the store Loop can stay until everything has come across.
+
+The app was called xrnloops until 30 November 2026, with the app id `com.xern.xrnloops`; this one
+is another app, which installs beside it. [XRNLOOP.md](XRNLOOP.md#moving-over-from-xrnloops) says
+how to move over and what comes across.
 
 ## Limits
 
@@ -259,18 +264,18 @@ The two apps don't interfere, so the store Loop can stay until everything has co
 |---|---|
 | `uhabits-core/` | Loop's platform-independent models, scores, streaks, importers and database (Kotlin Multiplatform, JVM tests) |
 | `uhabits-android/` | The Android app. The fork's own code is in `org/isoron/uhabits/xrn*/`: `xrnsync`, `xrnrule`, `xrntap`, `xrnnote`, `xrnlook`, `xrnwelcome` |
-| `server/` | `xrnloops-sync.py`, its tests, and `deploy.sh` |
+| `server/` | `xrnloop-sync.py`, its tests, and `deploy.sh` |
 | `web/` | The web app: `app.js` (screens), `loop.js` (Loop's rules in JavaScript), `icons.js`, `style.css`, fonts, `test/` |
 | `tools/make_web_icons.py` | Builds `web/icons.js` from Loop's Font Awesome glyphs |
 | `docs/` | `TEST.md` (instrumented tests) and `screenshots/`; `BUILD.md` and `GUIDELINES.md` are upstream's |
 
 ## Credits and licence
 
-xrnloops is based on [Loop Habit Tracker](https://github.com/iSoron/uhabits), copyright © 2016–2025
+xrnloop is based on [Loop Habit Tracker](https://github.com/iSoron/uhabits), copyright © 2016–2025
 Álinson Santos Xavier and the Loop contributors, and is distributed under the same licence: the
 GNU General Public License, version 3 or (at your option) any later version. See
 [LICENSE.txt](LICENSE.txt). The changes made in this fork are listed with their dates in
-[XRNLOOPS.md](XRNLOOPS.md). Loop's own changelog is [CHANGELOG.md](CHANGELOG.md), and its
+[XRNLOOP.md](XRNLOOP.md). Loop's own changelog is [CHANGELOG.md](CHANGELOG.md), and its
 translators are credited on the app's About screen.
 
 Third-party code and fonts that come with Loop are listed in [NOTICE.md](NOTICE.md). The fork adds
@@ -281,6 +286,6 @@ https://hyperos.mi.com/font/en/
 
 ## Docs
 
-- [XRNLOOPS.md](XRNLOOPS.md): every change from Loop, the xrnrule contract, and the sync design
+- [XRNLOOP.md](XRNLOOP.md): every change from Loop, the xrnrule contract, and the sync design
 - [docs/TEST.md](docs/TEST.md): running the instrumented tests on an emulator
-- [server/xrnloops-sync.py](server/xrnloops-sync.py): the sync protocol, in the file's docstring
+- [server/xrnloop-sync.py](server/xrnloop-sync.py): the sync protocol, in the file's docstring
