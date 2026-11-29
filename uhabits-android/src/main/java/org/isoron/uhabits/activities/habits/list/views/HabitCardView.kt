@@ -148,8 +148,8 @@ class HabitCardView(
             }
         }
 
-        // xrnloops: right after the name, a lock when the habit unlocks something in xrnrule
-        // (XRNLOOPS.md). A row that wraps its content, with the weight on the name, inside a frame
+        // xrnloop: right after the name, a lock when the habit unlocks something in xrnrule
+        // (XRNLOOP.md). A row that wraps its content, with the weight on the name, inside a frame
         // that takes the width: the name only gives way when the two don't fit.
         linkBadge = XrnruleLinkBadge(context)
         val nameLine = FrameLayout(context).apply {
@@ -192,7 +192,7 @@ class HabitCardView(
                 val location = getAbsoluteButtonLocation(date)
                 habit?.let { behavior.onEdit(it, date, location.x, location.y) }
             }
-            // xrnloops: the number flick menu sets a value straight away (XRNLOOPS.md).
+            // xrnloop: the number flick menu sets a value straight away (XRNLOOP.md).
             onToggle = { date, value ->
                 triggerRipple(date)
                 val location = getAbsoluteButtonLocation(date)
@@ -223,7 +223,7 @@ class HabitCardView(
 
         clipToPadding = false
         layoutParams = LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-        // xrnloops: flat rows, clear of the screen's edges (XRNLOOPS.md).
+        // xrnloop: flat rows, clear of the screen's edges (XRNLOOP.md).
         setPadding(dp(ROW_MARGIN_DP).toInt(), 0, dp(ROW_MARGIN_DP).toInt(), dp(ROW_GAP_DP).toInt())
         addView(innerFrame)
     }
@@ -312,10 +312,10 @@ class HabitCardView(
             color = c
             units = h.unit
             targetType = h.targetType
-            // xrnloops: the day's share, as HabitCardListView sets it; the flick's keys are coloured
+            // xrnloop: the day's share, as HabitCardListView sets it; the flick's keys are coloured
             // by it, and an edit (this habit's model change) mustn't turn it into the whole.
             threshold = h.targetValue / h.frequency.denominator
-            step = h.stepEntry() // xrnloops: what the flick's + and − go by
+            step = h.stepEntry() // xrnloop: what the flick's + and − go by
             visibility = when (h.isNumerical) {
                 true -> View.VISIBLE
                 false -> View.GONE
@@ -335,7 +335,7 @@ class HabitCardView(
 
     private fun updateBackground(isSelected: Boolean) {
         val background = when (isSelected) {
-            true -> R.drawable.xrn_row_selected // xrnloops: rounded rows (XRNLOOPS.md)
+            true -> R.drawable.xrn_row_selected // xrnloop: rounded rows (XRNLOOP.md)
             false -> R.drawable.xrn_row
         }
         innerFrame.setBackgroundResource(background)

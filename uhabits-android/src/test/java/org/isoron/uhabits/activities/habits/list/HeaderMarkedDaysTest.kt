@@ -46,8 +46,8 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * xrnloops: the list's day header marks the 1st and the 15th, and only their number
- * (XRNLOOPS.md). Drawn with the app's own themes and fonts (Robolectric's native graphics); the
+ * xrnloop: the list's day header marks the 1st and the 15th, and only their number
+ * (XRNLOOP.md). Drawn with the app's own themes and fonts (Robolectric's native graphics); the
  * PNGs go to -Pshots=<dir>, or build/shots, for a look without a phone.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -100,7 +100,7 @@ class HeaderMarkedDaysTest {
         header.layout(0, 0, width, header.measuredHeight)
         val bitmap = Bitmap.createBitmap(width, header.measuredHeight, Bitmap.Config.ARGB_8888)
         header.draw(Canvas(bitmap))
-        val dir = File(System.getProperty("xrnloops.shots") ?: "build/shots").apply { mkdirs() }
+        val dir = File(System.getProperty("xrnloop.shots") ?: "build/shots").apply { mkdirs() }
         File(dir, "header-$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         val accent = TypedValue().also { activity.theme.resolveAttribute(R.attr.colorAccent, it, true) }.data
         val density = activity.resources.displayMetrics.density

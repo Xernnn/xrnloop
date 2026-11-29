@@ -19,7 +19,7 @@
   -->
 
 <!--
-  xrnloops only (XRNLOOPS.md): the xrn family look for the whole app. Each theme extends Loop's
+  xrnloop only (XRNLOOP.md): the xrn family look for the whole app. Each theme extends Loop's
   own and only overrides colours and fonts, so upstream's attributes keep their meaning:
   contrast0 is the background, contrast100 the strongest text; cardBgColor fills list rows,
   cards and widgets. Palettes are xrnrule's (dark: zinc + green 22C55E; light: F2F2F4 + green

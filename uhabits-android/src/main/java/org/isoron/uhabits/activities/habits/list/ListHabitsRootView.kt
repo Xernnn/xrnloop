@@ -103,7 +103,7 @@ class ListHabitsRootView(
             displayHomeAsUpEnabled = false,
             theme = currentTheme()
         )
-        tbar.showTile() // xrnloops (XRNLOOPS.md)
+        tbar.showTile() // xrnloop (XRNLOOP.md)
         addView(rootView, MATCH_PARENT, MATCH_PARENT)
         listAdapter.setListView(listView)
     }

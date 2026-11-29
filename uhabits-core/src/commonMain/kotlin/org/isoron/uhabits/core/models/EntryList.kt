@@ -70,7 +70,7 @@ open class EntryList {
         entriesByDate[entry.date] = entry
     }
 
-    /** xrnloops: [add] for many at once, which [SQLiteEntryList] writes in one transaction. */
+    /** xrnloop: [add] for many at once, which [SQLiteEntryList] writes in one transaction. */
     open fun addAll(entries: List<Entry>) {
         entries.forEach { add(it) }
     }

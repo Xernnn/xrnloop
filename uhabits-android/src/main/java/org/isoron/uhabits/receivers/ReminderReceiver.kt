@@ -66,7 +66,7 @@ class ReminderReceiver : BroadcastReceiver() {
                             reminderTime
                         )
                     )
-                    // xrnloops: sync first, so a habit ticked in the web app doesn't ring here
+                    // xrnloop: sync first, so a habit ticked in the web app doesn't ring here
                     val shown = habit
                     XrnSync.beforeReminder(this, shown) {
                         reminderController.onShowReminder(

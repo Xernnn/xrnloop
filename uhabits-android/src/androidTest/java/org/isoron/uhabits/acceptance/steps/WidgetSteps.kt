@@ -28,7 +28,7 @@ import org.junit.Assert.assertTrue
 object WidgetSteps {
     @Throws(Exception::class)
     fun clickCheckmarkWidget() {
-        val viewId = "${BaseUserInterfaceTest.PKG}:id/imageView" // xrnloops: the app id
+        val viewId = "${BaseUserInterfaceTest.PKG}:id/imageView" // xrnloop: the app id
         BaseUserInterfaceTest.device.findObject(UiSelector().resourceId(viewId)).click()
     }
 
@@ -69,7 +69,7 @@ object WidgetSteps {
 
     @Throws(Exception::class)
     fun verifyCheckmarkWidgetIsShown() {
-        val viewId = "${BaseUserInterfaceTest.PKG}:id/imageView" // xrnloops: the app id
+        val viewId = "${BaseUserInterfaceTest.PKG}:id/imageView" // xrnloop: the app id
         assertTrue(
             BaseUserInterfaceTest.device.findObject(UiSelector().resourceId(viewId)).exists()
         )

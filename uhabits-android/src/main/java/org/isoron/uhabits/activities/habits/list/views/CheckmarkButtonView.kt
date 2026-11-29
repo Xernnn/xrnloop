@@ -72,15 +72,15 @@ class CheckmarkButtonView(
             invalidate()
         }
 
-    // xrnloops: a value only; the day keeps its note (XRNLOOPS.md).
+    // xrnloop: a value only; the day keeps its note (XRNLOOP.md).
     var onToggle: (Int) -> Unit = { _ -> }
 
     var onEdit: () -> Unit = { }
 
     private var drawer = Drawer()
 
-    // xrnloops: a tap does what Settings → "Tap on a day" says, and a short hold opens the flick
-    // menu (XRNLOOPS.md). Touch goes through it; the listeners stay for accessibility services.
+    // xrnloop: a tap does what Settings → "Tap on a day" says, and a short hold opens the flick
+    // menu (XRNLOOP.md). Touch goes through it; the listeners stay for accessibility services.
     private val flick = CheckmarkFlick.gesture(this)
 
     init {
@@ -101,10 +101,10 @@ class CheckmarkButtonView(
         invalidate()
     }
 
-    override fun onClick(v: View) = CheckmarkFlick.tap(this) // xrnloops
+    override fun onClick(v: View) = CheckmarkFlick.tap(this) // xrnloop
 
     override fun onLongClick(v: View): Boolean {
-        onEdit() // xrnloops: only accessibility services long-press now; touch opens the flick menu
+        onEdit() // xrnloop: only accessibility services long-press now; touch opens the flick menu
         return true
     }
 
@@ -183,7 +183,7 @@ class CheckmarkButtonView(
                 paint.style = Paint.Style.FILL
                 canvas.drawText(label, rect.centerX(), rect.centerY(), paint)
             }
-            // xrnloops: no dot for a day's note, which nothing shows since 2026-11-15.
+            // xrnloop: no dot for a day's note, which nothing shows since 2026-11-15.
         }
     }
 }

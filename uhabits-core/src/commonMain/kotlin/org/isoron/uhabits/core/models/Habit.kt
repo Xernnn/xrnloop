@@ -35,7 +35,7 @@ data class Habit(
     var reminder: Reminder? = null,
     var targetType: NumericalHabitType = NumericalHabitType.AT_LEAST,
     var targetValue: Double = 0.0,
-    /** xrnloops: what the number flick's + and − add and take off, in [unit] ([stepEntry]). */
+    /** xrnloop: what the number flick's + and − add and take off, in [unit] ([stepEntry]). */
     var step: Double = 1.0,
     var type: HabitType = HabitType.YES_NO,
     var unit: String = "",
@@ -64,7 +64,7 @@ data class Habit(
         val value = computedEntries.get(today).value
         return if (isNumerical) {
             when (targetType) {
-                // xrnloops: the day's share of the target, as the list shows it
+                // xrnloop: the day's share of the target, as the list shows it
                 NumericalHabitType.AT_LEAST -> value / 1000.0 >= targetValue / frequency.denominator
                 NumericalHabitType.AT_MOST -> false
             }

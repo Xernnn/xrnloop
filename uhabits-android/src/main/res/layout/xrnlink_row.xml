@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- xrnloops (XRNLOOPS.md): one block in xrnlink_sheet.xml. A tap goes on to it in xrnrule. -->
+<!-- xrnloop (XRNLOOP.md): one block in xrnlink_sheet.xml. A tap goes on to it in xrnrule. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/row"
     android:layout_width="match_parent"

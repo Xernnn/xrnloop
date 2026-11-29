@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- xrnloops (XRNLOOPS.md): what a tap on a day does, and the flick menu a short hold opens. -->
+<!-- xrnloop (XRNLOOP.md): what a tap on a day does, and the flick menu a short hold opens. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="xrntap_title">Tap on a day</string>
     <!-- %s is the picked choice (ListPreference fills it in). -->

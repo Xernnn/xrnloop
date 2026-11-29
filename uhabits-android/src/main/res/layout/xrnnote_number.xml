@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- xrnloops (XRNLOOPS.md): a number day in the day's sheet (xrnnote/NoteSheet.kt): the amount
+<!-- xrnloop (XRNLOOP.md): a number day in the day's sheet (xrnnote/NoteSheet.kt): the amount
      between − and +, how far it is towards the day's target, the quick keys, the sheet's own
      pad and Save. No text field, so the phone's keyboard never comes up. The web app's number
      sheet has the same parts. -->

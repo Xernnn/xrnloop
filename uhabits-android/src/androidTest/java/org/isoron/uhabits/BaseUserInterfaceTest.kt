@@ -102,7 +102,7 @@ open class BaseUserInterfaceTest {
     }
 
     companion object {
-        // xrnloops: the app id under test (com.xern.xrnloops here), not the code's package (XRNLOOPS.md).
+        // xrnloop: the app id under test (com.xern.xrnloop here), not the code's package (XRNLOOP.md).
         val PKG: String get() = InstrumentationRegistry.getInstrumentation().targetContext.packageName
         const val EMPTY_DESCRIPTION_HABIT_NAME = "Read books"
         lateinit var device: UiDevice

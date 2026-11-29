@@ -26,7 +26,7 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * xrnloops: a tick here earns an unlock in xrnrule, and Loop's Tasker plugin let any app tick a
+ * xrnloop: a tick here earns an unlock in xrnrule, and Loop's Tasker plugin let any app tick a
  * habit: FireSettingReceiver took FIRE_SETTING from anyone, with no permission. Tasker isn't used,
  * so neither of the plugin's components is exported; the code stays.
  */

@@ -25,7 +25,7 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * xrnloops: an intent in preferences.xml names its package in plain text, which is the release
+ * xrnloop: an intent in preferences.xml names its package in plain text, which is the release
  * build's app id. In the debug build, installed beside it under another id, Settings' About
  * opened the release app's About page, which isn't exported: the debug app crashed. About is
  * pointed at this app's own page in [SettingsFragment] instead.

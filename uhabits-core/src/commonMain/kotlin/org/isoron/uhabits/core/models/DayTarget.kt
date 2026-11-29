@@ -21,7 +21,7 @@ package org.isoron.uhabits.core.models
 import kotlin.math.roundToInt
 
 /**
- * xrnloops: the entry (an amount ×1000, as Loop stores it) that a "the day's target" key enters
+ * xrnloop: the entry (an amount ×1000, as Loop stores it) that a "the day's target" key enters
  * for a day's [share] of a number habit's target: the least amount that meets an "at least"
  * target, the most that an "at most" one allows. A share is seldom a whole thousandth (5 a week
  * is 0.714285… a day), so rounding it can miss: 714 isn't done by [Habit.isCompletedToday], nor
@@ -38,5 +38,5 @@ fun dayTargetEntry(share: Double, type: NumericalHabitType): Int {
     return entry
 }
 
-/** xrnloops: [dayTargetEntry] for this habit's own target, its share of one day. */
+/** xrnloop: [dayTargetEntry] for this habit's own target, its share of one day. */
 fun Habit.dayTargetEntry(): Int = dayTargetEntry(targetValue / frequency.denominator, targetType)

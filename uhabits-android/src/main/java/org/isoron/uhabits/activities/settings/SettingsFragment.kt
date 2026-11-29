@@ -96,7 +96,7 @@ class SettingsFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeLis
         setResultOnPreferenceClick("exportCSV", RESULT_EXPORT_CSV)
         setResultOnPreferenceClick("exportDB", RESULT_EXPORT_DB)
         setResultOnPreferenceClick("repairDB", RESULT_REPAIR_DB)
-        // xrnloops: this app's own About, whatever its app id (the debug build's has a suffix).
+        // xrnloop: this app's own About, whatever its app id (the debug build's has a suffix).
         findPreference("about")?.intent = IntentFactory().startAboutActivity(requireContext())
         XrnSyncPreferences.attach(this)
         XrnTap.attach(this)
@@ -113,9 +113,9 @@ class SettingsFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeLis
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val sr = StyledResources(context!!)
-        view.setBackgroundColor(sr.getColor(R.attr.windowBackgroundColor)) // xrnloops: cards on the page
+        view.setBackgroundColor(sr.getColor(R.attr.windowBackgroundColor)) // xrnloop: cards on the page
         super.onViewCreated(view, savedInstanceState)
-        listView.addItemDecoration(XrnSettingsCards(requireContext())) // xrnloops (XRNLOOPS.md)
+        listView.addItemDecoration(XrnSettingsCards(requireContext())) // xrnloop (XRNLOOP.md)
     }
 
     override fun onCreateRecyclerView(
@@ -161,7 +161,7 @@ class SettingsFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeLis
         ringtoneManager = RingtoneManager(requireActivity())
         sharedPrefs = preferenceManager.sharedPreferences
         sharedPrefs!!.registerOnSharedPreferenceChangeListener(this)
-        XrnSyncPreferences.resumed(this) // xrnloops: Autostart and Battery, as they are now
+        XrnSyncPreferences.resumed(this) // xrnloop: Autostart and Battery, as they are now
         if (!prefs.isDeveloper) {
             val devCategory = findPreference("devCategory") as PreferenceCategory
             devCategory.isVisible = false

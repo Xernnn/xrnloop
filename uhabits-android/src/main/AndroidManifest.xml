@@ -20,7 +20,7 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- xrnloops: XrnSyncJob waits for a network; Android 14+ needs this for that. -->
+    <!-- xrnloop: XrnSyncJob waits for a network; Android 14+ needs this for that. -->
 
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -30,7 +30,7 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
-    <!-- xrnrule link (see XRNLOOPS.md). xrnrule declares the same signature permission,
+    <!-- xrnrule link (see XRNLOOP.md). xrnrule declares the same signature permission,
          so either app can be installed first; both must be signed with the same key. -->
     <permission
         android:name="com.xern.xrnrule.permission.HABITS"
@@ -45,7 +45,7 @@
         android:allowBackup="true"
         android:backupAgent=".HabitsBackupAgent"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/xrnloops_app_name"
+        android:label="@string/xrnloop_app_name"
         android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:theme="@style/XrnAppTheme">
@@ -71,10 +71,10 @@
         <activity-alias
             android:name=".MainActivity"
             android:exported="true"
-            android:label="@string/xrnloops_app_name"
+            android:label="@string/xrnloop_app_name"
             android:launchMode="singleTop"
             android:targetActivity=".activities.habits.list.ListHabitsActivity">
-            <intent-filter android:label="@string/xrnloops_app_name">
+            <intent-filter android:label="@string/xrnloop_app_name">
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
@@ -234,7 +234,7 @@
             </intent-filter>
         </receiver>
 
-        <!-- xrnloops: a tick earns an unlock in xrnrule, so only this app's own PendingIntents
+        <!-- xrnloop: a tick earns an unlock in xrnrule, so only this app's own PendingIntents
              (widgets, notifications) may send one; "false" was a permission any app can declare. -->
         <receiver android:name=".receivers.WidgetReceiver"
             android:exported="false">
@@ -275,7 +275,7 @@
         </receiver>
 
         <!-- Locale/Tasker -->
-        <!-- xrnloops: closed to other apps. Any app could send FIRE_SETTING to tick a habit,
+        <!-- xrnloop: closed to other apps. Any app could send FIRE_SETTING to tick a habit,
              which earns an unlock in xrnrule, and Tasker isn't used. The code is kept. -->
         <activity
             android:name=".automation.EditSettingActivity"
@@ -306,13 +306,13 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- xrnloops: the welcome screen, in place of Loop's intro (XRNLOOPS.md). -->
+        <!-- xrnloop: the welcome screen, in place of Loop's intro (XRNLOOP.md). -->
         <activity
             android:name=".xrnwelcome.WelcomeActivity"
             android:label="@string/xrnwelcome_menu"
             android:theme="@style/XrnTheme" />
 
-        <!-- xrnrule: asks for a sync, signature-protected (XRNLOOPS.md). -->
+        <!-- xrnrule: asks for a sync, signature-protected (XRNLOOP.md). -->
         <provider
             android:name=".xrnrule.XrnruleProvider"
             android:authorities="${applicationId}.provider"
@@ -320,7 +320,7 @@
             android:readPermission="com.xern.xrnrule.permission.HABITS"
             android:writePermission="com.xern.xrnrule.permission.HABITS" />
 
-        <!-- xrnloops: background sync with the home server (XRNLOOPS.md, "Sync"). -->
+        <!-- xrnloop: background sync with the home server (XRNLOOP.md, "Sync"). -->
         <service
             android:name=".xrnsync.XrnSyncJob"
             android:exported="false"

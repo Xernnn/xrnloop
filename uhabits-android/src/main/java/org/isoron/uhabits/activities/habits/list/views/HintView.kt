@@ -50,7 +50,7 @@ class HintView(
         orientation = VERTICAL
         val p1 = dp(16.0f).toInt()
         setPadding(p1, p1, p1, p1)
-        // xrnloops: our banner, not Loop's indigo strip, and clear of the gesture bar (XRNLOOPS.md)
+        // xrnloop: our banner, not Loop's indigo strip, and clear of the gesture bar (XRNLOOP.md)
         background = GradientDrawable().apply {
             setColor(XrnSnackbar.surface(context))
             cornerRadius = dp(16.0f)

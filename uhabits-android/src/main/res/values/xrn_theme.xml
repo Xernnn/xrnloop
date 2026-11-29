@@ -18,7 +18,7 @@
   ~ with this program. If not, see <http://www.gnu.org/licenses/>.
   -->
 
-<!-- xrnloops only (XRNLOOPS.md): the xrn family look (xrnrule's dark palette, MiSans), used by
+<!-- xrnloop only (XRNLOOP.md): the xrn family look (xrnrule's dark palette, MiSans), used by
      the welcome screen. -->
 <resources>
     <color name="xrn_bg">#1F1F23</color>

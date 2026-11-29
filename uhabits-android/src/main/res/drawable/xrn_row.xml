@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- xrnloops (XRNLOOPS.md): a habit list row, rounded like xrnrule's cards (Loop: ripple.xml). -->
+<!-- xrnloop (XRNLOOP.md): a habit list row, rounded like xrnrule's cards (Loop: ripple.xml). -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
     android:color="?android:colorControlHighlight">
     <item>

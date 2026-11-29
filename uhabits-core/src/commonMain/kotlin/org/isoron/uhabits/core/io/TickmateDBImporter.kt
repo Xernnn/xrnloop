@@ -63,7 +63,7 @@ class TickmateDBImporter(
     }
 
     private fun createCheckmarks(db: Database, habit: Habit, tickmateTrackId: Int) {
-        val entries = mutableListOf<Entry>() // xrnloops: written in one go (see LoopDBImporter)
+        val entries = mutableListOf<Entry>() // xrnloop: written in one go (see LoopDBImporter)
         db.query(
             "select distinct year, month, day from ticks where _track_id=?",
             tickmateTrackId.toString()

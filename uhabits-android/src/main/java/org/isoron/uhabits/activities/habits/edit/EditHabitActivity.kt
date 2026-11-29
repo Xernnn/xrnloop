@@ -93,7 +93,7 @@ class EditHabitActivity : AppCompatActivity() {
     var reminderDays: WeekdayList = WeekdayList.EVERY_DAY
     var targetType = NumericalHabitType.AT_LEAST
 
-    // xrnloops: the form as it opened, so leaving can tell if anything would be lost (XRNLOOPS.md).
+    // xrnloop: the form as it opened, so leaving can tell if anything would be lost (XRNLOOP.md).
     private lateinit var opened: List<Any>
 
     override fun onCreate(state: Bundle?) {
@@ -285,7 +285,7 @@ class EditHabitActivity : AppCompatActivity() {
         return true
     }
 
-    /** xrnloops: everything Save would write. */
+    /** xrnloop: everything Save would write. */
     private fun form(): List<Any> =
         listOf(
             binding.nameInput,
@@ -296,7 +296,7 @@ class EditHabitActivity : AppCompatActivity() {
         ).map { it.text.trim().toString() } +
             listOf(color.paletteIndex, freqNum, freqDen, reminderHour, reminderMin, reminderDays.toInteger(), targetType)
 
-    /** xrnloops: goes straight away if nothing changed, and otherwise asks first. */
+    /** xrnloop: goes straight away if nothing changed, and otherwise asks first. */
     private fun leave(go: () -> Unit) {
         if (form() == opened) return go()
         AlertDialog.Builder(this)
@@ -308,7 +308,7 @@ class EditHabitActivity : AppCompatActivity() {
 
     private fun save() {
         val component = (application as HabitsApplication).component
-        // xrnloops: the habit as stored now, so its notes (no box since 2026-11-15) go along (HabitForm).
+        // xrnloop: the habit as stored now, so its notes (no box since 2026-11-15) go along (HabitForm).
         val stored = if (habitId >= 0) component.habitList.getById(habitId)!! else null
         val numerical = habitType == HabitType.NUMERICAL
         val habit = HabitForm(
@@ -360,11 +360,11 @@ class EditHabitActivity : AppCompatActivity() {
         return isValid
     }
 
-    /** xrnloops: the step box, to the thousandth (cleanStep), or null if it isn't a step. */
+    /** xrnloop: the step box, to the thousandth (cleanStep), or null if it isn't a step. */
     private fun typedStep(): Double? =
         binding.stepInput.text.trim().toString().replace(',', '.').toDoubleOrNull()?.let(::cleanStep)
 
-    /** xrnloops: a step as the box shows it, with a point as targetInput has it: "1", "0.25". */
+    /** xrnloop: a step as the box shows it, with a point as targetInput has it: "1", "0.25". */
     private fun showStep(step: Double): String =
         DecimalFormat("#.###", DecimalFormatSymbols(Locale.US)).format(step)
 
@@ -403,7 +403,7 @@ class EditHabitActivity : AppCompatActivity() {
     private fun updateColors() {
         androidColor = themeSwitcher.currentTheme.color(color).toInt()
         binding.colorButton.backgroundTintList = ColorStateList.valueOf(androidColor)
-        // xrnloops: no coloured bars (XRNLOOPS.md); the colour shows on its button.
+        // xrnloop: no coloured bars (XRNLOOP.md); the colour shows on its button.
     }
 
     private fun getFormattedValidationError(@StringRes resId: Int): Spanned {
