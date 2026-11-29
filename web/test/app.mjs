@@ -6,7 +6,7 @@ globalThis.localStorage = {
   setItem: (key, value) => void store.set(key, String(value)),
   removeItem: (key) => void store.delete(key),
 };
-globalThis.location = { href: "https://home.test/xrnloops/", hash: "" };
+globalThis.location = { href: "https://home.test/xrnloop/", hash: "" };
 const element = () => ({ dataset: {}, style: {}, setAttribute() {}, append() {}, addEventListener() {} });
 globalThis.document = {
   documentElement: element(),
@@ -32,14 +32,14 @@ let opened = 0;
  */
 export async function openApp(habits, entries) {
   store.set("xrn.signedIn", "true");
-  store.set("xrnloops.pendingOwner", JSON.stringify("alex"));
+  store.set("xrnloop.pendingOwner", JSON.stringify("alex"));
   const app = await import(`../app.js?copy=${++opened}`);
   app.ingest({ habits: habits.map((h) => ({ mtime: 1, deleted: false, ...h })), entries: entries.map((e) => ({ mtime: 1, ...e })) });
   return {
     app,
     habit: (uuid) => app.state.habits.get(uuid),
     sent(uuid) {
-      const e = JSON.parse(store.get("xrnloops.pending") ?? "{}").entries?.find((x) => x.habit === uuid && x.date === DAY);
+      const e = JSON.parse(store.get("xrnloop.pending") ?? "{}").entries?.find((x) => x.habit === uuid && x.date === DAY);
       return e && { value: e.value, notes: e.notes };
     },
     fromServer: (uuid, value, notes = "") => app.ingest({ habits: [], entries: [{ habit: uuid, date: DAY, value, notes, mtime: 2 }] }),
