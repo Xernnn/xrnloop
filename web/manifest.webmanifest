@@ -1,7 +1,7 @@
 {
-  "name": "xrnloops",
+  "name": "xrnloop",
   "short_name": "Habits",
-  "description": "Your xrnloops habits, synced with the phone.",
+  "description": "Your xrnloop habits, synced with the phone.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
