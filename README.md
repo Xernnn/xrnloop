@@ -229,8 +229,7 @@ web app's locks and the review's xrnrule card come from xrnrule-sync at `../xrnr
 host; without it the list has no locks and the card says it can't reach xrnrule.
 `server/deploy.sh [ssh-host]` runs the server's and the web app's tests, copies the server and
 `web/` together to a Termux + runit host, writes the service's run script, restarts it, waits for
-`/health` and publishes `/xrnloop` with Tailscale Funnel; the data is left alone. Its first run on a
-server from before the app's rename moves that over too ([XRNLOOP.md](XRNLOOP.md#moving-over-from-xrnloops)).
+`/health` and publishes `/xrnloop` with Tailscale Funnel; the data is left alone.
 
 ## Moving your habits over from the store Loop
 
@@ -241,9 +240,7 @@ server from before the app's rename moves that over too ([XRNLOOP.md](XRNLOOP.md
 
 The two apps don't interfere, so the store Loop can stay until everything has come across.
 
-The app was called xrnloops until 30 November 2026, with the app id `com.xern.xrnloops`; this one
-is another app, which installs beside it. [XRNLOOP.md](XRNLOOP.md#moving-over-from-xrnloops) says
-how to move over and what comes across.
+The app was called xrnloops until 30 November 2026, with the app id `com.xern.xrnloops`.
 
 ## Limits
 
