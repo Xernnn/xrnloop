@@ -138,9 +138,6 @@ FAIL_WINDOW_S = 15 * 60
 PAGE_ROWS = 5000
 PREFIX = "/xrnloop"
 SERVICE = "xrnloop"  # what device-tokens.json calls this server
-# Its name until 2026-11-30: tokens made for it still sign in here, until each is made again
-# under SERVICE (xrn-device) or the owner drops the name from them.
-OLD_SERVICE_NAMES = ("xrnloops",)
 SESSION_COOKIE = "xrn_session"
 SESSION_S = 30 * 86400
 
@@ -555,17 +552,16 @@ class DeviceTokens:
     random bytes, which no guessing reaches, so no bcrypt is paid per request. The file is read
     again whenever it (or the users file) changes, so a revoked token is refused from its next
     request on. One that can't be read lets no token in; the password still works. A token signs
-    in as its user only while the users file lists them, and only to the services it names: this
-    one by [service] or by one of [old_names], what it was called before. When each was last used
-    here goes to device-seen/<service>.json beside it, at most every DEVICE_SEEN_S, never on
-    every request."""
+    in as its user only while the users file lists them, and only to the services it names. When
+    each was last used here goes to device-seen/<service>.json beside it, at most every
+    DEVICE_SEEN_S, never on every request."""
 
-    def __init__(self, users_path, service, old_names=()):
+    def __init__(self, users_path, service):
         folder = os.path.dirname(os.path.abspath(users_path))
         self.path = os.path.join(folder, "device-tokens.json")
         self.seen_path = os.path.join(folder, "device-seen", f"{service}.json")
         self.users_path = users_path
-        self.names = {service, *old_names}
+        self.service = service
         self.lock = threading.Lock()
         self.stamps = None  # the two files' (inode, mtime, size) [tokens] was read from
         self.tokens = {}  # id -> entry, of users the users file lists
@@ -632,7 +628,7 @@ class DeviceTokens:
                                     entry["sha256"] if entry else DEVICE_SPARE)
         if not (entry and right):
             return None, False
-        if not self.names & entry["services"]:
+        if self.service not in entry["services"]:
             return None, True
         self.note(token_id)
         return entry["user"], False
@@ -670,7 +666,7 @@ def device_tokens():
     """The device logins beside the users file in use."""
     global devices
     if devices is None or devices.users_path != args.users:
-        devices = DeviceTokens(args.users, SERVICE, OLD_SERVICE_NAMES)
+        devices = DeviceTokens(args.users, SERVICE)
     return devices
 
 

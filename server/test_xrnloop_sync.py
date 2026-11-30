@@ -1240,20 +1240,6 @@ class HttpTest(unittest.TestCase):
             by_token = json.loads(r.read())
         self.assertEqual(json.loads(self.request("/api/changes?since=0")[1]), by_token, "alex's, as the password reads them")
 
-    def test_a_token_made_under_the_old_name_still_signs_in(self):
-        # The service was xrnloops until 2026-11-30, and the tokens made then name it so.
-        old, old_entry = self.a_token(services=("xrnloops", "xrnrule"))
-        both, both_entry = self.a_token(services=("xrnloops", "xrnloop"))
-        self.write_tokens([old_entry, both_entry])
-        for token in (old, both):
-            self.assertEqual(200, self.bearer(token, "203.0.113.131"))
-        seen = os.path.join(os.path.dirname(srv.args.users), "device-seen")
-        self.assertEqual(["xrnloop.json"], os.listdir(seen), "noted under the new name")
-        # Only the old name counts, not anything like it.
-        near, near_entry = self.a_token(services=("xrnloopsy", "xrnloo", "XRNLOOP"))
-        self.write_tokens([near_entry])
-        self.assertEqual(403, self.bearer(near, "203.0.113.131"))
-
     def test_a_token_for_other_services_is_refused_and_guessed_nothing(self):
         token, entry = self.a_token(services=("xrnrule", "xrnwal"))
         self.write_tokens([entry])
