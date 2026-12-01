@@ -8,7 +8,7 @@ sync with a small server of your own, a web app for ticking and reviewing habits
 link to xrnrule, an app blocker whose blocks unlock when habits are done. It installs next to the
 store Loop as its own app (`com.xern.xrnloop`) and never talks to Loop's author or any third-party
 service. The phone app is Kotlin on Android Views, as Loop is, for Android 9 and later; the server
-is one Python file; the web app is plain JavaScript with no build step. Version 2.3.6.
+is one Python file; the web app is plain JavaScript with no build step. Version 2.4.0.
 
 Like Loop, it is free software under the GNU General Public License, version 3 or later. It is not
 Loop, and Loop's authors neither make nor endorse it.
@@ -66,13 +66,18 @@ The same pages at phone width in the dark theme.
 
 - **Sync with your own server.** Every habit and every day goes both ways between the phone, the
   web app and the server, in the background and as it happens (see [Sync](#sync)). Settings →
-  "Sync with home server" takes the address, user and password and has Sync now. The password is
-  kept in its own preferences file, outside Android's cloud backup.
+  "Sync with home server" takes the address, user and password and has Sync now, and shows
+  whether Autostart (HyperOS) and the battery setting let sync run in the background. The password
+  is kept in its own preferences file, outside Android's cloud backup.
 - **A web app.** The server serves the phone's list and habit page for a browser: the same rows,
   glyphs, colours, locks and day gestures, with as many days as the window holds. Habits can be
   added, edited, archived and deleted there; reminders and the order of the list stay the phone's.
   It signs in once and then carries an HttpOnly cookie, and a write that can't go out waits in the
   browser and is retried every 10 s. It also has a **weekly review**, which the phone doesn't.
+- **Habits that tick themselves.** With a rules file, the server ticks a yes/no habit once a
+  personal hub (xrnhub's read-only API) shows the day done: a weighing, hours of calendar events, a
+  transaction entered, or something done to the home inventory. It writes only today, never over a
+  tick or a skip, and a rule can close a missed day as ✗, once, as it ends.
 - **xrnrule's locks.** After a habit's name, a small lock in the habit's colour shows how the most
   useful xrnrule block that uses it stands: closed while the block waits on this habit, a bolt when
   an unlock is earned and only has to be opened, open while it is open, and grey once the habit has
@@ -93,10 +98,10 @@ The same pages at phone width in the dark theme.
   clear, and a pad of its own, so the phone's keyboard never covers the screen. A sheet writes only
   what was picked or typed, so it can't put back a value that sync changed while it was open.
 - **The xrn look.** The xrn family's zinc greys and green, MiSans for all text (including what Loop
-  draws on a canvas), rounded cards and rows with a hairline edge, and 7 days across a phone instead
-  of 5. Its own launcher icon (the xrn family tile) and notification icon, the tile in the list's
-  bar, and xrnrule's tile wherever the app sends you to xrnrule. Light, dark and pure black; habit
-  colours stay Loop's.
+  draws on a canvas), rounded cards and rows with a hairline edge, 7 days across a phone instead of
+  5, and the 1st and the 15th marked in the day header (on the web too). Its own launcher icon (the
+  xrn family tile) and notification icon, the tile in the list's bar, and xrnrule's tile wherever
+  the app sends you to xrnrule. Light, dark and pure black; habit colours stay Loop's.
 - **A welcome screen** in place of Loop's intro slides: the link with xrnrule, signing in to the
   server or importing a Loop backup, and where the day ends. The list's menu reopens it ("Welcome &
   setup").
@@ -160,8 +165,10 @@ habits are done.
   survive the restore.
 - **The day** follows the phone: its "Extend the day past midnight" setting travels with the feed,
   so the web app's and xrnrule's "today" start at the same hour.
-- **Logins** are an htpasswd file of bcrypt hashes (Radicale's works as-is). Ten wrong passwords
-  from one address in 15 minutes get 429 until they age out (an IPv6 address counts as its /64).
+- **Logins** are an htpasswd file of bcrypt hashes (Radicale's works as-is). A device can sign in
+  with a token of its own instead (`Authorization: Bearer xrndev_…`), which is revoked on its own
+  and can't be traded for the web app's cookie. Ten wrong passwords or tokens from one address in
+  15 minutes get 429 until they age out (an IPv6 address counts as its /64).
 
 On the home server it runs as a runit service behind Tailscale Funnel at `/xrnloop`, and shares its
 users file and session key with the other xrn sync servers, so one sign-in covers them. The full
@@ -224,19 +231,22 @@ python3 server/xrnloop-sync.py --data /tmp/xrnloop-data --users /tmp/users --por
 # then open http://127.0.0.1:5234/ and sign in as me / pass
 ```
 
-It serves `web/` at its root (`--web` to point elsewhere) and `GET /health` for monitoring. The
-web app's locks and the review's xrnrule card come from xrnrule-sync at `../xrnrule/` on the same
-host; without it the list has no locks and the card says it can't reach xrnrule.
+It serves `web/` at its root (`--web` to point elsewhere) and `GET /health` for monitoring. With a
+rules file (`--auto`; the format is in the file's docstring) it runs the habits that tick
+themselves. The web app's locks and the review's xrnrule card come from xrnrule-sync at
+`../xrnrule/` on the same host; without it the list has no locks and the card says it can't reach
+xrnrule.
 `server/deploy.sh [ssh-host]` runs the server's and the web app's tests, copies the server and
 `web/` together to a Termux + runit host, writes the service's run script, restarts it, waits for
-`/health` and publishes `/xrnloop` with Tailscale Funnel; the data is left alone.
+`/health`, publishes `/xrnloop` with Tailscale Funnel and checks `/health` through it; the data is
+left alone.
 
 ## Moving your habits over from the store Loop
 
 1. In the store Loop: Settings → Export full backup.
 2. In xrnloop: Settings → Import data, and pick that file (or, if the habits are already on the
    server, sign in on the welcome screen).
-3. In xrnrule, open a habit block's checklist and tap Link xrnloop habit.
+3. In xrnrule, edit a block, turn on Linked habit and tap Choose a habit.
 
 The two apps don't interfere, so the store Loop can stay until everything has come across.
 
