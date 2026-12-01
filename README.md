@@ -15,8 +15,9 @@ Loop, and Loop's authors neither make nor endorse it.
 
 ## Screenshots
 
-The phone app, on a real phone, with made-up habits from a backup file, installed as the debug
-build (`com.xern.xrnloop.debug`) beside the real one:
+The phone app, with made-up habits from a backup file. The habit's page is from a real phone, with
+the debug build (`com.xern.xrnloop.debug`) installed beside the real one. The list was drawn
+without a phone, by the app's own views in Robolectric, from the same backup:
 
 | ![The habit list on the phone](docs/screenshots/android-list.png) | ![A number habit's page: target, score and history](docs/screenshots/android-habit.png) | ![Further down: calendar, best streaks and frequency](docs/screenshots/android-habit2.png) |
 |---|---|---|
