@@ -219,7 +219,8 @@ to it, and it has no server address and doesn't sync until you sign in.
 
 The instrumented tests (view screenshots and UI tests) run on an API 35 emulator;
 [docs/TEST.md](docs/TEST.md) has the steps. GitHub runs the JVM tests, ktlint, a compile of the
-instrumented tests and the server's tests on every push (`.github/workflows/tests.yml`).
+instrumented tests, the server's tests and the web app's tests on every push
+(`.github/workflows/tests.yml`).
 
 ## Sync server
 
