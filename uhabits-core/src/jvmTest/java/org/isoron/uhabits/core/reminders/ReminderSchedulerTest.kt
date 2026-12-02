@@ -32,10 +32,12 @@ import org.isoron.uhabits.core.BaseUnitTest
 import org.isoron.uhabits.core.models.Habit
 import org.isoron.uhabits.core.models.Reminder
 import org.isoron.uhabits.core.models.WeekdayList
+import org.isoron.uhabits.core.preferences.Preferences
 import org.isoron.uhabits.core.preferences.WidgetPreferences
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import java.util.Calendar
 import java.util.TimeZone
 
 class ReminderSchedulerTest : BaseUnitTest() {
@@ -45,6 +47,7 @@ class ReminderSchedulerTest : BaseUnitTest() {
 
     private val sys: ReminderScheduler.SystemScheduler = mock()
     private val widgetPreferences: WidgetPreferences = mock()
+    private val preferences: Preferences = mock()
 
     @Before
     @Throws(Exception::class)
@@ -53,7 +56,7 @@ class ReminderSchedulerTest : BaseUnitTest() {
         habit = fixtures.createEmptyHabit()
         habit.id = habitId
         reminderScheduler =
-            ReminderScheduler(commandRunner, habitList, sys, widgetPreferences)
+            ReminderScheduler(commandRunner, habitList, sys, widgetPreferences, preferences)
         setFixedTimeZone(TimeZone.getTimeZone("GMT-4"))
     }
 
@@ -139,6 +142,26 @@ class ReminderSchedulerTest : BaseUnitTest() {
         val expectedReminderTime = unixTime(2015, 1, 27, 12, 30)
         habit.reminder = Reminder(8, 30, WeekdayList.EVERY_DAY)
         scheduleAndVerify(null, expectedCheckmarkTime, expectedReminderTime)
+    }
+
+    // xrnloop: with "Extend the day past midnight" on, the habit day runs 03:00 to 03:00, so a
+    // reminder at 01:00 on Saturday is still Friday's: its weekday check and its ✓ are Friday's.
+    @Test
+    fun testSchedule_beforeTheDayStartHour_belongsToTheHabitDay() {
+        every { preferences.midnightDelayHours } returns 3
+        setFixedLocalTime(unixTime(2015, Calendar.FEBRUARY, 27, 22, 0)) // Friday 22:00
+        habit.reminder = Reminder(1, 0, WeekdayList.EVERY_DAY)
+        val friday = unixTime(2015, Calendar.FEBRUARY, 27, 0, 0)
+        val saturdayAtOne = unixTime(2015, Calendar.FEBRUARY, 28, 5, 0) // 01:00 at GMT-4
+        scheduleAndVerify(null, friday, saturdayAtOne)
+    }
+
+    @Test
+    fun testSchedule_afterTheDayStartHour_belongsToItsDate() {
+        every { preferences.midnightDelayHours } returns 3
+        val saturdayAtFour = unixTime(2015, Calendar.FEBRUARY, 28, 8, 0) // 04:00 at GMT-4
+        habit.reminder = Reminder(4, 0, WeekdayList.EVERY_DAY)
+        scheduleAndVerify(saturdayAtFour, unixTime(2015, Calendar.FEBRUARY, 28, 0, 0), saturdayAtFour)
     }
 
     @Test
