@@ -1,6 +1,6 @@
 # xrnloop: the checks that need no emulator, on every push (XRNLOOP.md). Loop's own CI ran the
 # instrumented tests on a self-hosted machine and upstream has switched it off; ours run locally
-# (docs/TEST.md). GitHub-hosted runners cost this private repo minutes, so this stays small.
+# (docs/TEST.md). The web app's tests run here too; deploy.sh runs them again before a deploy.
 name: Tests
 
 on:
@@ -65,6 +65,16 @@ jobs:
           py="${{ steps.py314.outputs.python-path }}"
           "$py" -m pip install --quiet bcrypt
           "$py" -m unittest server/test_xrnloop_sync.py server/test_deploy.py
+
+      - uses: actions/setup-node@v7
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 24
+
+      # The web app (web/test), which until 2026-12-02 only deploy.sh ran.
+      - name: Web app tests
+        if: ${{ !cancelled() }}
+        run: node --test web/test
 
       - name: Keep the reports of a failed run
         if: failure()
