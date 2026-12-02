@@ -100,6 +100,32 @@ class AutoTest(unittest.TestCase):
         self.round(rules, early, now=datetime.datetime(2026, 11, 15, 9, 0))
         self.assertIsNone(self.value("scale", "2026-11-15"), "and not the 15th's, once that has begun")
 
+    def test_the_day_starts_at_its_hour_on_the_clock_when_the_clock_moves(self):
+        # As the phone (computeToday) and the web app (todayNum) count it: 03:00 on the wall clock,
+        # not three hours of real time after midnight, which differ on the mornings clocks move.
+        old = os.environ.get("TZ")
+        os.environ["TZ"] = "America/New_York"
+        time.tzset()
+        try:
+            rules = [{"habit": "scale", "from": "weight"}]
+            # 8 March 2026: 02:00 became 03:00. A weighing at 03:10 is the 8th's, at 03:30.
+            weighed = {"/api/v1/health/weight": {"weighings": [{"at": "2026-03-08T03:10:00-04:00"}]}}
+            self.round(rules, weighed, now=datetime.datetime(2026, 3, 8, 3, 30))
+            self.assertEqual(YES_MANUAL, self.value("scale", "2026-03-08"))
+            self.assertIsNone(self.value("scale", "2026-03-07"))
+            # 1 November 2026: 02:00 became 01:00. At 02:30 it is still the 31st's day, which
+            # began at 03:00 on the 31st and is 25 hours long.
+            weighed = {"/api/v1/health/weight": {"weighings": [{"at": "2026-11-01T02:10:00-05:00"}]}}
+            self.round(rules, weighed, now=datetime.datetime(2026, 11, 1, 2, 30))
+            self.assertEqual(YES_MANUAL, self.value("scale", "2026-10-31"))
+            self.assertIsNone(self.value("scale", "2026-11-01"))
+        finally:
+            if old is None:
+                del os.environ["TZ"]
+            else:
+                os.environ["TZ"] = old
+            time.tzset()
+
     def test_a_day_that_is_over_is_never_written(self):
         # The first version looked three days back: half an hour after it was turned on it made
         # ticks of four days that had been marked "no" by hand, because the calendar and the
