@@ -74,7 +74,7 @@ jobs:
       # The web app (web/test), which until 2026-12-02 only deploy.sh ran.
       - name: Web app tests
         if: ${{ !cancelled() }}
-        run: node --test web/test
+        run: node --test web/test/*.test.mjs
 
       - name: Keep the reports of a failed run
         if: failure()
