@@ -8,7 +8,7 @@ sync with a small server of your own, a web app for ticking and reviewing habits
 link to xrnrule, an app blocker whose blocks unlock when habits are done. It installs next to the
 store Loop as its own app (`com.xern.xrnloop`) and never talks to Loop's author or any third-party
 service. The phone app is Kotlin on Android Views, as Loop is, for Android 9 and later; the server
-is one Python file; the web app is plain JavaScript with no build step. Version 2.4.0.
+is one Python file; the web app is plain JavaScript with no build step. Version 2.4.1.
 
 Like Loop, it is free software under the GNU General Public License, version 3 or later. It is not
 Loop, and Loop's authors neither make nor endorse it.
