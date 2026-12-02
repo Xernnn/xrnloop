@@ -29,6 +29,7 @@ import org.isoron.uhabits.core.models.Habit
 import org.isoron.uhabits.core.preferences.Preferences
 import org.isoron.uhabits.core.reminders.ReminderScheduler
 import org.isoron.uhabits.core.ui.NotificationTray
+import org.isoron.uhabits.core.utils.MidnightTimer
 import org.isoron.uhabits.notifications.SnoozeDelayPickerActivity
 
 @Inject
@@ -36,7 +37,8 @@ import org.isoron.uhabits.notifications.SnoozeDelayPickerActivity
 class ReminderController(
     private val reminderScheduler: ReminderScheduler,
     private val notificationTray: NotificationTray,
-    private val preferences: Preferences
+    private val preferences: Preferences,
+    private val midnightTimer: MidnightTimer
 ) {
     fun onBootCompleted() {
         reminderScheduler.scheduleAll()
@@ -47,6 +49,9 @@ class ReminderController(
         date: LocalDate,
         reminderTime: Long
     ) {
+        // xrnloop: "today" is set at start and on screen resume; a process the sync job kept
+        // alive since before the day began would ask whether yesterday is done.
+        midnightTimer.refreshIfDayChanged()
         notificationTray.show(habit, date, reminderTime)
         reminderScheduler.scheduleAll()
     }
