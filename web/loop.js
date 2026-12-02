@@ -49,9 +49,15 @@ export function dayStartHour() {
   return dayStart;
 }
 
+/**
+ * Today's day number. The start hour is on the wall clock, as the phone (computeToday) and the
+ * server count it: on the mornings clocks move, the clock's 03:00 isn't 3 hours of real time
+ * after midnight.
+ */
 export function todayNum() {
-  const t = new Date(Date.now() - dayStart * 3600000);
-  return Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) / DAY_MS;
+  const now = new Date(Date.now());
+  const date = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / DAY_MS;
+  return now.getHours() < dayStart ? date - 1 : date;
 }
 
 /** A Date for formatting a day; UTC fields hold the local calendar date. */

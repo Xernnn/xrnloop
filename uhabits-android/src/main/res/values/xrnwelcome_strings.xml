@@ -22,7 +22,7 @@
     <string name="xrnwelcome_step_open">Open</string>
     <string name="xrnwelcome_step_open_body">The block lifts for the time it allows, then closes again on its own.</string>
     <string name="xrnwelcome_xrnrule_found">xrnrule is installed</string>
-    <string name="xrnwelcome_xrnrule_found_body">In xrnrule, open a block\'s checklist and tap Link xrnloop habit.</string>
+    <string name="xrnwelcome_xrnrule_found_body">In xrnrule, edit a block, turn on Linked habit and tap Choose a habit.</string>
     <string name="xrnwelcome_xrnrule_missing">xrnrule isn\'t installed</string>
     <string name="xrnwelcome_xrnrule_missing_body">Ticks still count here. They just don\'t unlock anything yet.</string>
     <string name="xrnwelcome_open_xrnrule">Open</string>
