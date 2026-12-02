@@ -28,6 +28,7 @@ import org.isoron.uhabits.core.commands.CreateRepetitionCommand
 import org.isoron.uhabits.core.models.Habit
 import org.isoron.uhabits.core.models.HabitList
 import org.isoron.uhabits.core.models.HabitMatcher
+import org.isoron.uhabits.core.preferences.Preferences
 import org.isoron.uhabits.core.preferences.WidgetPreferences
 
 @AppScope
@@ -36,7 +37,8 @@ open class ReminderScheduler(
     private val commandRunner: CommandRunner,
     private val habitList: HabitList,
     private val sys: SystemScheduler,
-    private val widgetPreferences: WidgetPreferences
+    private val widgetPreferences: WidgetPreferences,
+    private val preferences: Preferences
 ) : CommandRunner.Listener {
     @Synchronized
     override fun onCommandFinished(command: Command) {
@@ -85,7 +87,14 @@ open class ReminderScheduler(
             sys.log("ReminderScheduler", "habit=" + habit.id + " is archived. Skipping.")
             return
         }
-        val timestamp = DateUtils.getStartOfDayWithOffset(DateUtils.removeTimezone(reminderTime), 0, 0)
+        // xrnloop: the habit day the reminder falls in, not its calendar date. With "Extend the
+        // day past midnight" a 01:00 reminder on Saturday is Friday's: its weekday check and its
+        // ✓ are Friday's, as the list's first column is until 03:00.
+        val timestamp = DateUtils.getStartOfDayWithOffset(
+            DateUtils.removeTimezone(reminderTime),
+            preferences.midnightDelayHours,
+            0
+        )
         sys.log("ReminderScheduler", "reminderTime=$reminderTime removeTimezone=${DateUtils.removeTimezone(reminderTime)} timestamp=$timestamp")
         sys.scheduleShowReminder(reminderTime, habit, timestamp)
     }
