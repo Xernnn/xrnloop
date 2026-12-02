@@ -1,49 +1,40 @@
-// The app was xrnloops until 2026-11-30, and a browser keeps what this page stored under
-// "xrnloops." (app.js, moveOldKeys): its settings, the phone's day, its account and the writes it
-// hadn't sent yet each move to the new key once, and none is lost or crosses to another account.
+// The app was xrnloops until 2026-11-30. Its page moved what a browser kept under "xrnloops." to
+// "xrnloop." on the first load after the rename; every browser has loaded it since, so the page
+// reads its own keys only. The one key still under the old name is the password a page from
+// before the cookie kept: boot() trades it for the cookie and deletes it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DAY, openApp, store } from "./app.mjs";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { openApp, store } from "./app.mjs";
 
-const OLD = "xrnloops."; // the old name, which only this move still reads
-const day = (habit, value, mtime) => ({ habit, date: DAY, value, notes: "", mtime });
-const queue = (...entries) => JSON.stringify({ habits: [], entries });
-const left = () => [...store.keys()].filter((k) => k.startsWith(OLD));
-const byHabit = (app) => Object.fromEntries(app.state.pending.entries.map((e) => [e.habit, e.value]));
+const OLD = "xrnloops.";
 
 test.beforeEach(() => store.clear());
 
-test("what the old page kept moves to the new keys", async () => {
+test("settings and writes under the old name aren't read", async () => {
   store.set(OLD + "prefs", JSON.stringify({ tap: "cycle", todayRight: false, theme: "dark" }));
-  store.set(OLD + "dayStartHour", "3");
-  store.set(OLD + "pendingOwner", JSON.stringify("alex"));
-  store.set(OLD + "pending", queue(day("h1", 2, 5)));
+  store.set(OLD + "pending", JSON.stringify({ habits: [], entries: [{ habit: "h1", date: "2026-11-11", value: 2, notes: "", mtime: 5 }] }));
   const { app } = await openApp([], []);
-  assert.deepEqual([app.prefs.tap, app.prefs.todayRight, app.prefs.theme], ["cycle", false, "dark"]);
-  assert.equal(store.get("xrnloop.dayStartHour"), "3");
-  assert.deepEqual(byHabit(app), { h1: 2 }, "the unsent write goes out from here");
-  assert.deepEqual(left(), []);
+  assert.deepEqual([app.prefs.tap, app.prefs.todayRight, app.prefs.theme], ["tick", true, "system"]);
+  assert.deepEqual(app.state.pending.entries, []);
+  assert.equal(store.get("xrnloop.prefs"), undefined);
 });
 
-test("a queue under both names keeps the newer write of each day", async () => {
-  store.set("xrnloop.pending", queue(day("h1", 0, 4), day("h2", 2, 9)));
-  store.set(OLD + "pendingOwner", JSON.stringify("alex"));
-  store.set(OLD + "pending", queue(day("h1", 2, 5), day("h2", 0, 8), day("h3", 2, 1)));
-  const { app } = await openApp([], []);
-  assert.deepEqual(byHabit(app), { h1: 2, h2: 2, h3: 2 });
-  assert.deepEqual(left(), []);
-});
-
-test("the new keys win over the old, and another account's writes are dropped", async () => {
-  store.set("xrnloop.prefs", JSON.stringify({ theme: "black" }));
-  store.set("xrnloop.pending", queue(day("h1", 0, 4)));
-  store.set(OLD + "prefs", JSON.stringify({ theme: "light" }));
-  store.set(OLD + "pendingOwner", JSON.stringify("sam"));
-  store.set(OLD + "pending", queue(day("h2", 2, 5)));
-  const { app } = await openApp([], []); // signed in as alex
-  assert.equal(app.prefs.theme, "black");
-  assert.deepEqual(byHabit(app), { h1: 0 });
-  assert.deepEqual(left(), []);
+test("the theme before the first paint comes from this name's settings only", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const script = [...html.matchAll(/<script>([^<]*)<\/script>/g)].map(([, s]) => s).find((s) => s.includes("theme"));
+  const paint = (kept) => {
+    const dataset = {};
+    vm.runInNewContext(script, {
+      JSON,
+      localStorage: { getItem: (key) => kept[key] ?? null },
+      document: { documentElement: { dataset } },
+    });
+    return dataset.theme;
+  };
+  assert.equal(paint({ "xrnloop.prefs": JSON.stringify({ theme: "dark" }) }), "dark");
+  assert.equal(paint({ [OLD + "prefs"]: JSON.stringify({ theme: "dark" }) }), undefined);
 });
 
 test("a password an older page kept stays where boot() looks for it", async () => {
