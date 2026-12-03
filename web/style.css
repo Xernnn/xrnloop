@@ -232,6 +232,7 @@ button.unlock:hover { opacity: 0.7; }
 .cell.unknown { font-size: 16px; }
 .cell.auto { font-size: 18px; }
 .cell.auto svg path, .flick .auto path { fill: var(--row); stroke: currentColor; stroke-width: 44px; paint-order: stroke; }
+.cell .mk.bolt { position: absolute; top: 7px; right: calc(50% - 17px); font-size: 9px; } /* the server's rule wrote this day */
 .cell.num { color: var(--muted); }
 .cell.num.met { color: var(--c); }
 .cell.num.unknown { color: var(--faint); }

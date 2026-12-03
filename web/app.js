@@ -44,7 +44,7 @@ if (!TAP_CHOICES.includes(prefs.tap)) {
 const state = {
   signedIn: load(KEY_SIGNED_IN, false) === true,
   habits: new Map(), // uuid -> {uuid, data, mtime, deleted}
-  entries: new Map(), // uuid -> Map(day string -> {value, notes, mtime})
+  entries: new Map(), // uuid -> Map(day string -> {value, notes, mtime, auto?})
   seq: 0,
   loaded: false,
   online: true,
@@ -307,7 +307,9 @@ function ingest(page) {
   for (const e of page.entries) {
     const mine = pendingEntry(e.habit, e.date);
     if (mine && mine.mtime > e.mtime) continue;
-    entriesOf(e.habit).set(e.date, { value: e.value, notes: e.notes, mtime: e.mtime });
+    const kept = { value: e.value, notes: e.notes, mtime: e.mtime };
+    if (typeof e.auto === "string" && e.auto) kept.auto = e.auto; // the server's rule wrote it (XRNLOOP.md)
+    entriesOf(e.habit).set(e.date, kept);
     summaries.delete(e.habit);
   }
   return dayMoved || page.habits.length + page.entries.length > 0;
@@ -1182,6 +1184,14 @@ function dayContent(habit, day) {
       habit.data.unit && h("span", { class: "unit" }, habit.data.unit)]];
   }
   const value = summary(habit).computed.get(day) ?? L.UNKNOWN;
+  const [cls, glyph] = yesNoContent(value);
+  // A day one of the server's rules wrote (XRNLOOP.md, "Where a tick came from"): a small bolt.
+  // A write from here drops `auto` at once (writeEntry), and the server clears it for the others.
+  if (entry?.auto && entry.value === value) return [cls + " srv", [glyph, mark("bolt", "bolt")]];
+  return [cls, glyph];
+}
+
+function yesNoContent(value) {
   if (value === L.YES_MANUAL) return ["yes", mark("check")];
   if (value === L.YES_AUTO) return ["auto", mark("check")];
   if (value === L.SKIP) return ["skip", mark("minus")];
@@ -2479,4 +2489,4 @@ async function boot() {
 boot();
 
 // For web/test, which runs this file under node on stand-ins for a browser.
-export { blocksWeek, checkChoices, dayHeads, distinctEvents, formHabit, listHeads, ingest, loginView, numberChoices, numberSheet, prefs, settingsPanel, signIn, state, tapDay, weekReview, weekScore };
+export { blocksWeek, checkChoices, dayContent, dayHeads, distinctEvents, formHabit, listHeads, ingest, loginView, numberChoices, numberSheet, prefs, settingsPanel, signIn, state, tapDay, weekReview, weekScore };
