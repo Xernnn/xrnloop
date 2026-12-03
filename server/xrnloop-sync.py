@@ -62,14 +62,16 @@ xrnhub, xrnrule-sync and xrnins (which take the same cookie) also write to and r
              "color", "freqNum", "freqDen", "type", "targetType", "targetValue", "step", "unit",
              "archived", "position", "reminder": null | {"hour", "minute", "days"},
              "icon", "timer"}}
-    entry:  {"habit", "date": "YYYY-MM-DD", "value", "notes", "mtime", "seq"}
+    entry:  {"habit", "date": "YYYY-MM-DD", "value", "notes", "mtime", "seq", "auto"?}
 
 `icon` and `timer` are xrnrule's: an icon name, and whether a numerical habit counts minutes
 with its focus timer. `step` (2026-11-15) is what xrnloop's number flick adds with + and takes
 off with −, in the habit's unit; more than 0, and 1 when a write never gave one. A habit stored
 before it comes back without it until it is next written, and clients read that as 1; a write
 that leaves it out (xrnrule, an older xrnloop) keeps the stored one, as for any field. Writes
-may add "baseSeq" to any record (see above).
+may add "baseSeq" to any record (see above). An entry's `auto` (2026-12-04) names the rule that
+wrote what it says now (below: "weight", "steps", ...) and is left out otherwise; a client never
+sets it, and its write that changes the entry's value or notes clears it.
 
 Entry values are Loop's: UNKNOWN=-1, NO=0, YES_AUTO=1, YES_MANUAL=2, SKIP=3; numerical habits
 store the amount x1000.
@@ -679,7 +681,7 @@ CREATE TABLE IF NOT EXISTS habits(
     deleted INTEGER NOT NULL DEFAULT 0, seq INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS entries(
     habit TEXT NOT NULL, date TEXT NOT NULL, value INTEGER NOT NULL, notes TEXT NOT NULL DEFAULT '',
-    mtime INTEGER NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY(habit, date));
+    mtime INTEGER NOT NULL, seq INTEGER NOT NULL, auto TEXT NOT NULL DEFAULT '', PRIMARY KEY(habit, date));
 CREATE INDEX IF NOT EXISTS habits_seq ON habits(seq);
 CREATE INDEX IF NOT EXISTS entries_seq ON entries(seq);
 """
@@ -748,6 +750,15 @@ def parse_day(text):
     return date(y, m, d)
 
 
+def entry_doc(row):
+    """An entry as clients get it, from (habit, date, value, notes, mtime, seq, auto): `auto` only
+    when one of the server's rules wrote what it says now (XRNLOOP.md, "Where a tick came from")."""
+    doc = {"habit": row[0], "date": row[1], "value": row[2], "notes": row[3], "mtime": row[4], "seq": row[5]}
+    if row[6]:
+        doc["auto"] = row[6]
+    return doc
+
+
 class Store:
     """One user's habits. All access goes through `lock`; `changed` wakes long-polls."""
 
@@ -755,6 +766,10 @@ class Store:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.executescript(SCHEMA)
+        # A file from before 2026-12-04 has no `auto`: added, '' on every entry it holds.
+        if "auto" not in {r[1] for r in self.db.execute("PRAGMA table_info(entries)")}:
+            self.db.execute("ALTER TABLE entries ADD COLUMN auto TEXT NOT NULL DEFAULT ''")
+            self.db.commit()
         self.db.execute("PRAGMA journal_mode=WAL")
         self.lock = threading.Lock()
         self.changed = threading.Condition(self.lock)
@@ -796,16 +811,18 @@ class Store:
             raise ValueError("baseSeq must be a number")
         return value
 
-    def apply(self, body):
+    def apply(self, body, auto=""):
+        """Takes a client's write. [auto]: the rule that wrote it, for auto_round's own writes
+        only; a client's never sets an entry's `auto`, and one that changes the entry clears it."""
         with self.lock:
             try:
-                return self._apply(body)
+                return self._apply(body, auto)
             except BaseException:
                 # Nothing of a write that fails half way stays, or the next one would commit it.
                 self.db.rollback()
                 raise
 
-    def _apply(self, body):
+    def _apply(self, body, auto):
         """`apply` under the lock."""
         epoch = body.get("epoch")
         if epoch is not None:
@@ -867,17 +884,18 @@ class Store:
                                   (habit, day)).fetchone()
             if row is None:
                 seq = self._next_seq()
-                self.db.execute("INSERT INTO entries(habit, date, value, notes, mtime, seq) VALUES(?,?,?,?,?,?)",
-                                (habit, day, value, notes, mtime, seq))
+                self.db.execute("INSERT INTO entries(habit, date, value, notes, mtime, seq, auto) VALUES(?,?,?,?,?,?,?)",
+                                (habit, day, value, notes, mtime, seq, auto))
                 accepted_entries.append({"habit": habit, "date": day, "seq": seq})
             elif (row[0], row[1]) == (value, notes):
+                # The same day again (a phone sending everything after a restore): it keeps `auto`.
                 if mtime > row[2]:
                     self.db.execute("UPDATE entries SET mtime=? WHERE habit=? AND date=?", (mtime, habit, day))
                 accepted_entries.append({"habit": habit, "date": day, "seq": row[3]})
             elif self._wins(mtime, f"{value}:{notes}", row[2], f"{row[0]}:{row[1]}", if_absent, base_seq, row[3]):
                 seq = self._next_seq()
-                self.db.execute("UPDATE entries SET value=?, notes=?, mtime=?, seq=? WHERE habit=? AND date=?",
-                                (value, notes, mtime, seq, habit, day))
+                self.db.execute("UPDATE entries SET value=?, notes=?, mtime=?, seq=?, auto=? WHERE habit=? AND date=?",
+                                (value, notes, mtime, seq, auto, habit, day))
                 accepted_entries.append({"habit": habit, "date": day, "seq": seq})
             else:
                 rejected_entries.append(self._entry_row(habit, day))
@@ -891,9 +909,9 @@ class Store:
         return {"uuid": row[0], "data": json.loads(row[1]), "mtime": row[2], "deleted": bool(row[3]), "seq": row[4]}
 
     def _entry_row(self, habit, day):
-        row = self.db.execute("SELECT habit, date, value, notes, mtime, seq FROM entries WHERE habit=? AND date=?",
+        row = self.db.execute("SELECT habit, date, value, notes, mtime, seq, auto FROM entries WHERE habit=? AND date=?",
                               (habit, day)).fetchone()
-        return {"habit": row[0], "date": row[1], "value": row[2], "notes": row[3], "mtime": row[4], "seq": row[5]}
+        return entry_doc(row)
 
     def epoch(self):
         """
@@ -947,12 +965,9 @@ class Store:
                     "SELECT uuid, data, mtime, deleted, seq FROM habits WHERE seq>? AND seq<=? ORDER BY seq",
                     (since, upto))
             ]
-            entries = [
-                {"habit": r[0], "date": r[1], "value": r[2], "notes": r[3], "mtime": r[4], "seq": r[5]}
-                for r in self.db.execute(
-                    "SELECT habit, date, value, notes, mtime, seq FROM entries WHERE seq>? AND seq<=? ORDER BY seq",
-                    (since, upto))
-            ]
+            entries = [entry_doc(r) for r in self.db.execute(
+                "SELECT habit, date, value, notes, mtime, seq, auto FROM entries WHERE seq>? AND seq<=? ORDER BY seq",
+                (since, upto))]
             return {"seq": upto, "more": upto < latest, "habits": habits, "entries": entries,
                     "dayStartHour": self.day_start_hour(), "epoch": current}
 
@@ -1144,7 +1159,7 @@ def auto_round(store, rules, fetch, now):
                      "notes": stored["notes"] if stored else "", "mtime": max(since, stored["mtime"] + 1 if stored else since)}
             if stored:
                 entry["baseSeq"] = stored["seq"]
-            if store.apply({"entries": [entry]})["accepted"]["entries"]:
+            if store.apply({"entries": [entry]}, auto=rule["from"])["accepted"]["entries"]:
                 wrote.append(f"{rule.get('from')} {day.isoformat()} {'yes' if met else 'no'}")
     if closed is None or (closing and settled):
         store.set_auto_closed(ended.toordinal())
