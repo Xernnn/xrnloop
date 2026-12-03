@@ -19,6 +19,7 @@
 
 package org.isoron.uhabits.notifications
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
@@ -62,6 +63,9 @@ class AndroidNotificationTray(
         active.remove(notificationId)
     }
 
+    // xrnloop: without POST_NOTIFICATIONS, notify() is dropped by the system and throws nothing,
+    // so there is nothing to check here; the list and the welcome screen ask for it.
+    @SuppressLint("MissingPermission")
     override fun showNotification(
         habit: Habit,
         notificationId: Int,
