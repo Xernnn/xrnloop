@@ -374,6 +374,44 @@ class AutoTest(unittest.TestCase):
         self.assertIsNone(self.value("pantry", "2026-11-13"))
         self.assertEqual(["/api/v1/inventory"], self.asked, "it takes no range")
 
+    def ms(self, day, hour, minute=0):
+        return int(datetime.datetime(2026, 11, day, hour, minute).timestamp() * 1000)
+
+    def test_steps_tick_once_the_habit_days_steps_reach_the_rule(self):
+        rules = [{"habit": "Walk", "from": "steps", "steps": 8000}]
+        self.store.apply({"habits": [{"uuid": "walk", "mtime": 1, "data": {"name": "Walk"}}]})
+        # The hub's hour buckets from each midnight: 02:00 on the 14th is the 13th's habit day,
+        # 02:00 on the 15th still the 14th's.
+        def steps(*buckets):
+            return {"/api/v1/health/steps": {"from": "2026-11-14", "to": "2026-11-15", "every": 60, "buckets": list(buckets)}}
+        self.round(rules, steps([self.ms(14, 2), 5000], [self.ms(14, 9), 4000], [self.ms(14, 18), 3999]))
+        self.assertIsNone(self.value("walk", "2026-11-14"), "7,999 steps of the day, the 02:00 ones being the 13th's")
+        self.assertEqual(["/api/v1/health/steps?from=2026-11-14&to=2026-11-15"], self.asked)
+        wrote, problems = self.round(rules, steps([self.ms(14, 9), 4000], [self.ms(14, 18), 3999], [self.ms(15, 2), 1]),
+                                     now=datetime.datetime(2026, 11, 15, 2, 30))
+        self.assertEqual((["steps 2026-11-14 yes"], []), (wrote, problems))
+        self.assertEqual((YES_MANUAL, "steps"), (self.value("walk", "2026-11-14"), self.store.entry("walk", "2026-11-14").get("auto")))
+        self.assertIsNone(self.value("walk", "2026-11-13"))
+
+    def test_steps_count_ten_thousand_unless_the_rule_says(self):
+        self.store.apply({"habits": [{"uuid": "walk", "mtime": 1, "data": {"name": "Walk"}}]})
+        some = {"/api/v1/health/steps": {"buckets": [[self.ms(14, 9), 9999]]}}
+        self.round([{"habit": "walk", "from": "steps"}], some)
+        self.assertIsNone(self.value("walk", "2026-11-14"))
+        self.round([{"habit": "walk", "from": "steps"}], {"/api/v1/health/steps": {"buckets": [[self.ms(14, 9), 9999], [self.ms(14, 10), 1]]}})
+        self.assertEqual(YES_MANUAL, self.value("walk", "2026-11-14"))
+
+    def test_steps_from_a_wrong_rule_or_answer_write_nothing(self):
+        self.store.apply({"habits": [{"uuid": "walk", "mtime": 1, "data": {"name": "Walk"}}]})
+        lots = {"/api/v1/health/steps": {"buckets": [[self.ms(14, 9), 50000]]}}
+        for goal in (0, -5, "8000", True):
+            wrote, problems = self.round([{"habit": "walk", "from": "steps", "steps": goal}], lots)
+            self.assertEqual(([], ["steps: steps must be a number above 0"]), (wrote, problems), goal)
+        for buckets in ([["09:00", 50000]], [[self.ms(14, 9), None]], [[self.ms(14, 9)]], [5]):
+            wrote, problems = self.round([{"habit": "walk", "from": "steps"}], {"/api/v1/health/steps": {"buckets": buckets}})
+            self.assertEqual(([], 1), (wrote, len(problems)), buckets)
+        self.assertIsNone(self.value("walk", "2026-11-14"))
+
     def test_a_habit_is_named_with_or_without_the_emoji_variation_mark(self):
         self.round([{"habit": "\u2696", "from": "weight"}], {"/api/v1/health/weight": {"weighings": [{"at": self.at(14, 8)}]}})
         self.assertEqual(YES_MANUAL, self.value("scale", "2026-11-14"))
