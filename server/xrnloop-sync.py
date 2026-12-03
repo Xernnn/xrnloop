@@ -42,6 +42,9 @@ leaves out, so an older client (xrnloop) can't wipe fields it doesn't know (`ico
     POST /api/session          with Basic auth: sets the web app's login cookie (below); a
                                device token can't
     DELETE /api/session        signs the browser out, and ends its cookie on every server (below)
+    GET  /update/<name>        the phone app's releases, with the login: app.json (the newest
+                               build, its APK's name, size and SHA-256) and the APK beside it,
+                               from <data>/update (scripts/release.py puts them there)
     GET  /health               200 "ok", no login (for monitoring)
     GET  /, /app.js, ...       the web app (static files, no login; the data needs one)
 
@@ -148,6 +151,10 @@ SESSION_S = 30 * 86400
 YES_NO = 0
 AT_LEAST = 0
 UNKNOWN, NO, YES_AUTO, YES_MANUAL, SKIP = -1, 0, 1, 2, 3  # an entry's value, as Loop has them
+
+# The phone app's releases (scripts/release.py puts them in <data>/update): a plain file name, no path.
+UPDATE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(?:json|apk)")
+UPDATE_TYPES = {".json": "application/json; charset=utf-8", ".apk": "application/vnd.android.package-archive"}
 
 AUTO_EVERY_S = 120  # how often the habits that tick themselves are looked at
 AUTO_TIMEOUT_S = 20
@@ -1430,6 +1437,8 @@ class Handler(BaseHTTPRequestHandler):
         path, query = self.route()
         if path == "/health":
             return self.send(200, "ok")
+        if path.startswith("/update/"):
+            return self.update_file(path[len("/update/"):])
         if not path.startswith("/api/"):
             return self.static(path)
         user = self.login()
@@ -1493,6 +1502,32 @@ class Handler(BaseHTTPRequestHandler):
         # Emptying the browser's cookie alone left any copy of it signing in for its full 30 days.
         end_session(self.headers.get("Cookie"))
         self.send(200, '{"ok":true}', "application/json", {"Set-Cookie": session_cookie("", 0)})
+
+    def update_file(self, name):
+        """The phone app's releases (app.json and its APK), with the login: a caller without one
+        can't even tell which exist. Streamed as they are; the release swaps files in by rename,
+        so an open file is one whole version."""
+        if not UPDATE_NAME.fullmatch(name):
+            return self.send(404, "not found")
+        if not self.login():
+            return None
+        try:
+            f = open(os.path.join(args.data, "update", name), "rb")
+        except OSError:
+            return self.send(404, "not found")
+        with f:
+            size = os.fstat(f.fileno()).st_size
+            self.send_response(200)
+            for k, v in SECURITY_HEADERS.items():
+                self.send_header(k, v)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Type", UPDATE_TYPES[os.path.splitext(name)[1]])
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            if self.command != "HEAD" and size:
+                self.wfile.flush()
+                self.connection.sendfile(f, 0, size)
+        return None
 
     def static(self, path):
         if path in ("", "/"):
