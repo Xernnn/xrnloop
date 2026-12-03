@@ -22,7 +22,6 @@ package org.isoron.uhabits.xrnsync
 import android.app.Application
 import android.content.Context
 import androidx.core.content.edit
-import com.sun.net.httpserver.HttpServer
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -35,7 +34,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.net.InetSocketAddress
 
 /**
  * The phone signs in with a device login of its own (`Authorization: Bearer xrndev_…`) once one is
@@ -46,26 +44,22 @@ import java.net.InetSocketAddress
 @Config(sdk = [34], application = Application::class)
 class XrnSyncDeviceLoginTest {
     private val token = "xrndev_0a1b2c3d_" + "A".repeat(40) + "b-_"
-    private lateinit var http: HttpServer
+    private lateinit var http: TinyHttp
     private val heard = mutableListOf<String?>()
     private var answer = 200
 
     @Before
     fun start() {
-        http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        http.createContext("/") { ex ->
-            heard += ex.requestHeaders.getFirst("Authorization")
-            val body = """{"seq": 0, "more": false, "habits": [], "entries": []}""".toByteArray()
-            ex.sendResponseHeaders(answer, body.size.toLong())
-            ex.responseBody.use { it.write(body) }
+        http = TinyHttp { _, headers ->
+            heard += headers["authorization"]
+            answer to """{"seq": 0, "more": false, "habits": [], "entries": []}""".toByteArray()
         }
-        http.start()
     }
 
     @After
-    fun stop() = http.stop(0)
+    fun stop() = http.stop()
 
-    private val base get() = "http://127.0.0.1:${http.address.port}/xrnloop"
+    private val base get() = "http://127.0.0.1:${http.port}/xrnloop"
 
     private fun settings(vararg values: Pair<String, String>): XrnSyncSettings {
         val context = RuntimeEnvironment.getApplication()
