@@ -33,8 +33,6 @@ const KEY_DAY_START = "xrnloop.dayStartHour";
 const KEY_PREFS = "xrnloop.prefs";
 const TAP_CHOICES = ["tick", "cycle"];
 
-moveOldKeys();
-
 /** This browser's settings: the phone's "Tap on a day" and "reverse order", and the theme. */
 const prefs = { tap: "tick", todayRight: true, theme: "system", ...load(KEY_PREFS, {}) };
 // "menu" opened the day's note until 2026-11-15: that browser ticks now, as a new one does.
@@ -81,50 +79,6 @@ function save(key, value) {
   } catch {
     /* private window: the session still works, it just isn't remembered */
   }
-}
-
-/**
- * Until 2026-11-30 the app was xrnloops, and this page kept its settings, its account and the
- * writes it hadn't sent yet under "xrnloops." (the page at /xrnloops, the old path, is this one,
- * and both share the browser's storage). Each moves to its new key once. A queue already under
- * the new key takes in what a tab still running the old page queued meanwhile, the newer write of
- * each record winning, so no write is lost to the rename; unless that tab was signed in to another
- * account, whose writes must not go into this one's (as claimQueue drops them).
- */
-function moveOldKeys() {
-  const old = (key) => "xrnloops." + key.slice(key.indexOf(".") + 1);
-  try {
-    const owners = [old(KEY_QUEUE_OWNER), KEY_QUEUE_OWNER].map((k) => localStorage.getItem(k));
-    const sameAccount = owners[0] == null || owners[1] == null || owners[0] === owners[1];
-    for (const key of [KEY_PREFS, KEY_DAY_START, KEY_QUEUE_OWNER, KEY_PENDING]) {
-      const raw = localStorage.getItem(old(key));
-      if (raw == null) continue;
-      const kept = localStorage.getItem(key);
-      if (kept == null) localStorage.setItem(key, raw);
-      else if (key === KEY_PENDING && sameAccount) {
-        localStorage.setItem(key, JSON.stringify(mergeQueues(JSON.parse(kept), JSON.parse(raw))));
-      }
-      localStorage.removeItem(old(key));
-    }
-  } catch {
-    /* unreadable or no storage: what the new keys have (or the defaults) is used */
-  }
-}
-
-/** Two saved queues as one: per record (a habit by uuid, a day by habit and date) the newer write. */
-function mergeQueues(a, b) {
-  const merge = (x, y, key) => {
-    const out = new Map();
-    for (const r of [...(x ?? []), ...(y ?? [])]) {
-      const there = out.get(key(r));
-      if (!there || r.mtime > there.mtime) out.set(key(r), r);
-    }
-    return [...out.values()];
-  };
-  return {
-    habits: merge(a?.habits, b?.habits, (r) => r.uuid),
-    entries: merge(a?.entries, b?.entries, (r) => `${r.habit} ${r.date}`),
-  };
 }
 
 function h(tag, attrs = {}, ...children) {
