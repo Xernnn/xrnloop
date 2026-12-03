@@ -67,9 +67,13 @@ The same pages at phone width in the dark theme.
 
 - **Sync with your own server.** Every habit and every day goes both ways between the phone, the
   web app and the server, in the background and as it happens (see [Sync](#sync)). Settings →
-  "Sync with home server" takes the address, user and password and has Sync now, and shows
-  whether Autostart (HyperOS) and the battery setting let sync run in the background. The password
-  is kept in its own preferences file, outside Android's cloud backup.
+  "Sync with home server" takes the address, user and password, or a device login of the phone's
+  own (`xrndev_…`, sent in place of the password), and has Sync now, and shows whether Autostart
+  (HyperOS) and the battery setting let sync run in the background. The logins are kept in their
+  own preferences file, outside Android's cloud backup.
+- **Updates from the same server.** Settings → Update finds a newer build on the sync server
+  (`scripts/release.py` puts it there), checks its size, hash, package, build and signer, and
+  installs it on a tap.
 - **A web app.** The server serves the phone's list and habit page for a browser: the same rows,
   glyphs, colours, locks and day gestures, with as many days as the window holds. Habits can be
   added, edited, archived and deleted there; reminders and the order of the list stay the phone's.
@@ -77,8 +81,10 @@ The same pages at phone width in the dark theme.
   browser and is retried every 10 s. It also has a **weekly review**, which the phone doesn't.
 - **Habits that tick themselves.** With a rules file, the server ticks a yes/no habit once a
   personal hub (xrnhub's read-only API) shows the day done: a weighing, hours of calendar events, a
-  transaction entered, or something done to the home inventory. It writes only today, never over a
-  tick or a skip, and a rule can close a missed day as ✗, once, as it ends.
+  transaction entered, something done to the home inventory, or enough steps from the watch. It
+  writes only today, never over a tick or a skip, and a rule can close a missed day as ✗, once, as
+  it ends. A day a rule wrote has a small bolt in its cell, on the phone and in the web app, until
+  it is changed by hand.
 - **xrnrule's locks.** After a habit's name, a small lock in the habit's colour shows how the most
   useful xrnrule block that uses it stands: closed while the block waits on this habit, a bolt when
   an unlock is earned and only has to be opened, open while it is open, and grey once the habit has
@@ -205,8 +211,16 @@ export JAVA_HOME=/usr/lib/jvm/java-17-openjdk
 python3 -m unittest server/test_xrnloop_sync.py server/test_deploy.py  # the sync server (needs bcrypt), deploy.sh
 node --test web/test                                                  # the web app, under node
 ./gradlew :uhabits-android:assembleRelease                            # the APK, shrunk by R8
-adb install -r uhabits-android/build/outputs/apk/release/uhabits-android-release.apk
+python3 -m unittest discover -s scripts                               # the release script
+python3 scripts/release.py                                            # build, check, publish to the server
 ```
+
+`scripts/release.py` publishes a release to the sync server's `/update/`, where the phone's
+Settings → Update finds it. It runs from the main checkout on `xrnloop` with nothing uncommitted,
+refuses a build the server already has or one not signed by the certificate pinned in
+`~/.config/xrnloop/release.json` (`server`, `ssh`, `signer`, optional `dir`; the script's docstring
+has the format), and `--check` does everything but the upload. Bump `versionCode` and
+`versionName` in their own commit first. The very first update still goes on with adb.
 
 Debug and release builds are signed with the key named in `../xrn-signing.properties` (beside the
 repo: `storeFile`, `storePassword`, `keyAlias`, `keyPassword`) when that file exists. Without it,
@@ -256,7 +270,8 @@ The app was called xrnloops until 30 November 2026, with the app id `com.xern.xr
 
 ## Limits
 
-- Not on Google Play or F-Droid: it is built from source and installed with adb.
+- Not on Google Play or F-Droid: it is built from source, installed once with adb, and updated from
+  the sync server after that.
 - The web app needs the server to load; it keeps unsent writes, but not a copy of the habits for
   offline use. Reminders and the list's order are set on the phone, not in the browser.
 - A backup made here doesn't import into the store Loop (database version 26).
