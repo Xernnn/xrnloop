@@ -14,9 +14,8 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f2f2f4" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1f1f23" media="(prefers-color-scheme: dark)">
-  <!-- The theme picked in this browser's settings, before the page paints (app.js, applyTheme);
-       under the app's old name until app.js has moved it over (moveOldKeys). -->
-  <script>try { var t = JSON.parse(localStorage.getItem("xrnloop.prefs") || localStorage.getItem("xrnloops.prefs") || "{}").theme; if (t === "light" || t === "dark" || t === "black") document.documentElement.dataset.theme = t } catch (e) {}</script>
+  <!-- The theme picked in this browser's settings, before the page paints (app.js, applyTheme). -->
+  <script>try { var t = JSON.parse(localStorage.getItem("xrnloop.prefs") || "{}").theme; if (t === "light" || t === "dark" || t === "black") document.documentElement.dataset.theme = t } catch (e) {}</script>
   <title>xrnloop</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">

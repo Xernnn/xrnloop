@@ -18,14 +18,22 @@
  */
 package org.isoron.uhabits.receivers
 
+import dev.mokkery.answering.calls
+import dev.mokkery.every
+import dev.mokkery.matcher.any
 import dev.mokkery.mock
 import dev.mokkery.verify
 import dev.mokkery.verifyNoMoreCalls
 import org.isoron.platform.time.LocalDate
+import org.isoron.platform.time.computeToday
+import org.isoron.platform.time.getToday
 import org.isoron.uhabits.BaseAndroidJVMTest
+import org.isoron.uhabits.core.io.StandardLogging
 import org.isoron.uhabits.core.preferences.Preferences
 import org.isoron.uhabits.core.reminders.ReminderScheduler
 import org.isoron.uhabits.core.ui.NotificationTray
+import org.isoron.uhabits.core.utils.MidnightTimer
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ReminderControllerTest : BaseAndroidJVMTest() {
@@ -41,7 +49,8 @@ class ReminderControllerTest : BaseAndroidJVMTest() {
         controller = ReminderController(
             reminderScheduler,
             notificationTray,
-            preferences
+            preferences,
+            MidnightTimer(StandardLogging(), preferences)
         )
     }
 
@@ -61,6 +70,17 @@ class ReminderControllerTest : BaseAndroidJVMTest() {
         controller.onShowReminder(habit, date, 456)
         verify { notificationTray.show(habit, date, 456) }
         verify { reminderScheduler.scheduleAll() }
+    }
+
+    // xrnloop: BaseAndroidJVMTest pins today to 2015, as in a process the sync job kept alive
+    // since before the day began. The reminder asks whether the habit is done today: the real one.
+    @Test
+    fun testOnShowReminder_checksTheDayItFiresOn() {
+        val habit = fixtures.createEmptyHabit()
+        var todayWhenShown: LocalDate? = null
+        every { notificationTray.show(any(), any(), any()) } calls { todayWhenShown = getToday() }
+        controller.onShowReminder(habit, computeToday(0, 0), 456)
+        assertEquals(computeToday(0, 0), todayWhenShown)
     }
 
     @Test
