@@ -28,7 +28,9 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.Toast
 import androidx.preference.EditTextPreference
+import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
@@ -60,33 +62,25 @@ object XrnSyncPreferences {
             }
         }
         fragment.findPreference(XrnSyncSettings.KEY_PASSWORD)?.setOnPreferenceClickListener { pref ->
-            // The app's Material dialog, not android.app.AlertDialog: on HyperOS the framework one
-            // came out as a narrow white box whose field was invisible and never took focus. The
-            // eye button lets you check what you typed before saving.
-            val input = TextInputEditText(pref.context).apply {
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                setText(settings.password)
+            secretDialog(pref, R.string.xrnsync_password, settings.password) { typed ->
+                settings.dataStore.putString(XrnSyncSettings.KEY_PASSWORD, typed)
+                changed(fragment, sync)
             }
-            val field = TextInputLayout(pref.context).apply {
-                endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
-                addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            }
-            val pad = (20 * pref.context.resources.displayMetrics.density).toInt()
-            val frame = FrameLayout(pref.context).apply {
-                setPadding(pad, pad / 2, pad, 0)
-                addView(field, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            }
-            MaterialAlertDialogBuilder(pref.context)
-                .setTitle(R.string.xrnsync_password)
-                .setView(frame)
-                .setPositiveButton(android.R.string.ok) { _, _ ->
-                    settings.dataStore.putString(XrnSyncSettings.KEY_PASSWORD, input.text.toString())
+            true
+        }
+        // A device login (pasted from the server's xrn-device) goes in place of the password.
+        // Empty takes it off, and the password is used again.
+        fragment.findPreference(XrnSyncSettings.KEY_DEVICE)?.setOnPreferenceClickListener { pref ->
+            val stored = settings.dataStore.getString(XrnSyncSettings.KEY_DEVICE, "").orEmpty()
+            secretDialog(pref, R.string.xrnsync_device, stored) { typed ->
+                val login = XrnSyncSettings.parseDeviceLogin(typed)
+                if (typed.isNotBlank() && login == null) {
+                    Toast.makeText(pref.context, R.string.xrnsync_device_wrong, Toast.LENGTH_SHORT).show()
+                } else {
+                    settings.dataStore.putString(XrnSyncSettings.KEY_DEVICE, login.orEmpty())
                     changed(fragment, sync)
                 }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-                .window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
-            input.requestFocus()
+            }
             true
         }
         fragment.findPreference(XrnSyncSettings.KEY_SYNC_NOW)?.setOnPreferenceClickListener { pref ->
@@ -111,6 +105,35 @@ object XrnSyncPreferences {
             true
         }
         refresh(fragment)
+    }
+
+    /**
+     * A field for a secret, in the app's Material dialog, not android.app.AlertDialog: on HyperOS
+     * the framework one came out as a narrow white box whose field was invisible and never took
+     * focus. The eye button lets you check what you typed before saving.
+     */
+    private fun secretDialog(pref: Preference, title: Int, current: String, save: (String) -> Unit) {
+        val input = TextInputEditText(pref.context).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(current)
+        }
+        val field = TextInputLayout(pref.context).apply {
+            endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
+            addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        val pad = (20 * pref.context.resources.displayMetrics.density).toInt()
+        val frame = FrameLayout(pref.context).apply {
+            setPadding(pad, pad / 2, pad, 0)
+            addView(field, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        MaterialAlertDialogBuilder(pref.context)
+            .setTitle(title)
+            .setView(frame)
+            .setPositiveButton(android.R.string.ok) { _, _ -> save(input.text.toString()) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+            .window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        input.requestFocus()
     }
 
     /** Back on the settings screen (from the Autostart or Battery page): show what they say now. */
@@ -138,6 +161,8 @@ object XrnSyncPreferences {
         val settings = XrnSync.instance?.settings ?: return
         val password = fragment.findPreference(XrnSyncSettings.KEY_PASSWORD)
         password?.setSummary(if (settings.password.isEmpty()) R.string.xrnsync_password_unset else R.string.xrnsync_password_set)
+        fragment.findPreference(XrnSyncSettings.KEY_DEVICE)
+            ?.setSummary(if (settings.deviceLogin == null) R.string.xrnsync_password_unset else R.string.xrnsync_password_set)
         val pref = fragment.findPreference(XrnSyncSettings.KEY_SYNC_NOW) ?: return
         val context = pref.context
         val last = settings.lastSync

@@ -141,6 +141,11 @@
                 app:iconSpaceReserved="false" />
 
         <Preference
+                android:key="xrnsync_device"
+                android:title="@string/xrnsync_device"
+                app:iconSpaceReserved="false" />
+
+        <Preference
                 android:key="xrnsync_now"
                 android:title="@string/xrnsync_now"
                 app:iconSpaceReserved="false" />
