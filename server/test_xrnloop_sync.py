@@ -1337,6 +1337,63 @@ class HttpTest(unittest.TestCase):
             srv.MAX_BODY = old
 
 
+    # ---- the phone app's releases (/update/) ----------------------------------------------------
+
+    def put_release(self):
+        folder = os.path.join(srv.args.data, "update")
+        os.makedirs(folder, exist_ok=True)
+        apk = os.urandom(100_000)
+        doc = {"versionCode": 20405, "versionName": "2.4.5", "apk": "xrnloop-20405.apk", "size": len(apk),
+               "sha256": hashlib.sha256(apk).hexdigest()}
+        with open(os.path.join(folder, "xrnloop-20405.apk"), "wb") as f:
+            f.write(apk)
+        with open(os.path.join(folder, "app.json"), "w") as f:
+            json.dump(doc, f)
+        return doc, apk
+
+    def release_get(self, path, headers):
+        conn = http.client.HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=10)
+        conn.request("GET", path, headers=headers)
+        res = conn.getresponse()
+        body = res.read()
+        conn.close()
+        return res.status, body, res
+
+    def test_releases_are_served_with_the_login(self):
+        doc, apk = self.put_release()
+        status, body, res = self.release_get("/xrnloop/update/app.json", {"Authorization": self.basic()})
+        self.assertEqual((200, doc), (status, json.loads(body)))
+        self.assertEqual("no-store", res.getheader("Cache-Control"))
+        status, body, res = self.release_get("/update/xrnloop-20405.apk", {"Authorization": self.basic()})
+        self.assertEqual((200, apk), (status, body))
+        self.assertEqual("application/vnd.android.package-archive", res.getheader("Content-Type"))
+        self.assertEqual("nosniff", res.getheader("X-Content-Type-Options"))
+        status, res = self.raw("HEAD", "/update/xrnloop-20405.apk", headers={"Authorization": self.basic()})
+        self.assertEqual((200, str(len(apk))), (status, res.getheader("Content-Length")))
+
+    def test_releases_take_a_device_login(self):
+        doc, _ = self.put_release()
+        token, entry = self.a_token()
+        other, elsewhere = self.a_token(services=("xrnimg",))
+        self.write_tokens([entry, elsewhere])
+        status, body, _ = self.release_get("/update/app.json", {"Authorization": f"Bearer {token}", "X-Forwarded-For": "203.0.113.140"})
+        self.assertEqual((200, doc), (status, json.loads(body)))
+        self.assertEqual(403, self.release_get("/update/app.json", {"Authorization": f"Bearer {other}", "X-Forwarded-For": "203.0.113.140"})[0])
+
+    def test_without_the_login_no_release_is_told_apart(self):
+        self.put_release()
+        for name in ("app.json", "xrnloop-20405.apk", "xrnloop-1.apk"):
+            status, body, res = self.release_get(f"/update/{name}", {"X-Forwarded-For": "203.0.113.141"})
+            self.assertEqual((401, b"login required"), (status, body), name)
+        self.assertEqual(401, self.release_get("/update/app.json", {"Authorization": self.basic("nope"), "X-Forwarded-For": "203.0.113.142"})[0])
+
+    def test_only_a_release_file_by_its_plain_name(self):
+        self.put_release()
+        login = {"Authorization": self.basic()}
+        for path in ("/update/xrnloop-1.apk", "/update/../users", "/update/%2e%2e%2fusers.json", "/update/.app.json",
+                     "/update/app.txt", "/update/sub/app.json", "/update/"):
+            self.assertEqual(404, self.release_get(path, login)[0], path)
+
     # ---- device logins (DeviceTokens) ---------------------------------------------------------
 
     def tokens_path(self):
