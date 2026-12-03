@@ -18,6 +18,7 @@
  */
 package org.isoron.uhabits.receivers
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -81,6 +82,9 @@ class ReminderController(
         }
     }
 
+    // xrnloop: only reached below Android 12 (ReminderReceiver, which is also the only place the
+    // Snooze action is shown), where closing the shade needs no permission.
+    @SuppressLint("MissingPermission")
     private fun showSnoozeDelayPicker(habit: Habit, context: Context) {
         context.sendBroadcast(Intent(Intent.ACTION_CLOSE_SYSTEM_DIALOGS))
         val intent = Intent(context, SnoozeDelayPickerActivity::class.java)
