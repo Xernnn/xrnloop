@@ -72,6 +72,13 @@ class CheckmarkButtonView(
             invalidate()
         }
 
+    // xrnloop: the server's own rule wrote this day (XRNLOOP.md, "Where a tick came from"): a small bolt.
+    var auto: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     // xrnloop: a value only; the day keeps its note (XRNLOOP.md).
     var onToggle: (Int) -> Unit = { _ -> }
 
@@ -91,6 +98,7 @@ class CheckmarkButtonView(
     override fun onTouchEvent(event: MotionEvent) = flick.onTouchEvent(event)
 
     fun performToggle() {
+        auto = false // changed here: yours now, before the list is drawn again
         value = Entry.nextToggleValue(
             value = value,
             isSkipEnabled = preferences.isSkipEnabled,
@@ -183,7 +191,21 @@ class CheckmarkButtonView(
                 paint.style = Paint.Style.FILL
                 canvas.drawText(label, rect.centerX(), rect.centerY(), paint)
             }
+            if (auto) {
+                // Font Awesome's bolt, a third of the glyph's size, at the glyph's top right.
+                val glyphWidth = paint.measureText(label)
+                paint.style = Paint.Style.FILL
+                paint.textSize = sp(7.0f)
+                paint.textAlign = Paint.Align.LEFT
+                canvas.drawText(BOLT, rect.centerX() + glyphWidth / 2, rect.centerY() - 0.9f * em, paint)
+                paint.textAlign = Paint.Align.CENTER
+            }
             // xrnloop: no dot for a day's note, which nothing shows since 2026-11-15.
         }
+    }
+
+    companion object {
+        /** Font Awesome 4's bolt (the font this view draws its days with). */
+        const val BOLT = "\uf0e7"
     }
 }

@@ -93,6 +93,9 @@ class XrnSync(
     private val snapshots = KeptSnapshot(snapshotFile)
     private val edits = XrnSyncEdits(File(context.filesDir, "xrnsync-edits.txt"))
 
+    /** The days the server's own rules wrote, which the list marks with a bolt. */
+    val autoMarks = XrnAutoMarks(File(context.filesDir, "xrnsync-auto.json"))
+
     /** Imports under way ([beginImport]): no round runs meanwhile. */
     private val imports = AtomicInteger()
 
@@ -383,6 +386,7 @@ class XrnSync(
             }
             return "Sent $sent, received ${round.applied}"
         } finally {
+            autoMarks.save()
             // Even if the round failed: the next one won't see these as new, so it's now or never.
             round.touched.forEach { it.recompute() }
             if (round.touched.isNotEmpty() || round.listChanged) {
@@ -569,6 +573,7 @@ class XrnSync(
             val stored = habit.originalEntries.get(day)
             val current = EntryData(stored.value, stored.notes)
             if (current != (before.entries[key] ?: EntryData.EMPTY)) continue // changed here meanwhile
+            if (autoMarks.take(key, e, remote.value)) round.listChanged = true
             if (current != remote) {
                 incoming.getOrPut(habit.originalEntries) { mutableListOf() } += Entry(day, remote.value, remote.notes)
                 round.touched += habit

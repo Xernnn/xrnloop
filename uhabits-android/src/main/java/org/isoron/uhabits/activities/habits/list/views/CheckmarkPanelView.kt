@@ -66,6 +66,13 @@ class CheckmarkPanelView(
             setupButtons()
         }
 
+    // xrnloop: whether the server's own rule wrote the day, as it shows this value (XrnAutoMarks).
+    var autoMarked: (LocalDate, Int) -> Boolean = { _, _ -> false }
+        set(value) {
+            field = value
+            setupButtons()
+        }
+
     override fun createButton(): CheckmarkButtonView = buttonFactory.create()
 
     @Synchronized
@@ -79,6 +86,7 @@ class CheckmarkPanelView(
                 else -> UNKNOWN
             }
             button.color = color
+            button.auto = autoMarked(date, button.value)
             button.onToggle = { value -> onToggle(date, value) }
             button.onEdit = { onEdit(date) }
         }
