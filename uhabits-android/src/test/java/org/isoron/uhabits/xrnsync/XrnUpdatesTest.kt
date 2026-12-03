@@ -20,7 +20,6 @@
 package org.isoron.uhabits.xrnsync
 
 import android.app.Application
-import com.sun.net.httpserver.HttpServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,7 +32,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
-import java.net.InetSocketAddress
 import java.security.MessageDigest
 
 /**
@@ -44,7 +42,7 @@ import java.security.MessageDigest
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class XrnUpdatesTest {
-    private lateinit var http: HttpServer
+    private lateinit var http: TinyHttp
     private var appJson: String? = null
     private var apk = "PK made-up bytes, not an app".toByteArray()
     private val asked = mutableListOf<String>()
@@ -56,33 +54,27 @@ class XrnUpdatesTest {
 
     @Before
     fun start() {
-        http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        http.createContext("/") { ex ->
-            asked += ex.requestURI.path
-            heard += ex.requestHeaders.getFirst("Authorization")
-            val body = when (ex.requestURI.path) {
+        http = TinyHttp { path, headers ->
+            asked += path
+            heard += headers["authorization"]
+            val body = when (path) {
                 "/xrnloop/update/app.json" -> appJson?.toByteArray()
                 "/xrnloop/update/xrnloop-$newer.apk" -> apk
                 else -> null
             }
             when {
-                refuse -> ex.sendResponseHeaders(401, -1)
-                body == null -> ex.sendResponseHeaders(404, -1)
-                else -> {
-                    ex.sendResponseHeaders(200, body.size.toLong())
-                    ex.responseBody.use { it.write(body) }
-                }
+                refuse -> 401 to null
+                body == null -> 404 to null
+                else -> 200 to body
             }
-            ex.close()
         }
-        http.start()
     }
 
     @After
-    fun stop() = http.stop(0)
+    fun stop() = http.stop()
 
     private fun updater() = XrnUpdates(RuntimeEnvironment.getApplication()) {
-        XrnSyncApi("http://127.0.0.1:${http.address.port}/xrnloop", "Basic YWxleDpzZWNyZXQ=")
+        XrnSyncApi("http://127.0.0.1:${http.port}/xrnloop", "Basic YWxleDpzZWNyZXQ=")
     }
 
     private fun release(code: Long, bytes: ByteArray = apk, size: Long = bytes.size.toLong()) =
