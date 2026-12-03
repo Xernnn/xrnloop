@@ -223,6 +223,35 @@ used to retry only after failures quicker than 2 s, and the server holds a wrong
 for 2 s, so a phone with an old password sent 246 requests in 12 minutes. The web app's live
 updates back off from 5 s to a minute the same way.
 
+### Where a tick came from (`auto`)
+
+Since 2026-12-04 an entry the server's own rules wrote (see "Habits that tick themselves" in the
+table above) says so, and the list on the phone and in the web app marks its day with a small bolt.
+It is one more field of an entry, never a new value: an automatic tick is still `YES_MANUAL` (2),
+and an automatic close still `NO` (0), so everything that counts ticks counts it as before.
+
+- **In the feed** (`GET /api/changes`, and the rejected rows of `POST /api/changes`): an entry
+  whose current value a rule wrote carries `"auto": "<source>"`, the rule's `from`: `weight`,
+  `calendar`, `money`, `inventory` or `steps`. Every other entry leaves the key out.
+
+      {"habit": "…", "date": "2026-12-04", "value": 2, "notes": "", "mtime": …, "seq": 812, "auto": "weight"}
+
+- **Clients never set it.** One sent in a write is ignored. A write that changes the entry's value
+  or notes (a tick, an untick, an amount, from any device) clears it, so the mark only ever means
+  "the server wrote what this day says now". A write that leaves value and notes as they are (a
+  phone sending everything again after a server restore, a newer stamp) keeps it.
+- **In the database** (for readers of the file, such as xrnhub's Today page): `entries.auto`,
+  `TEXT NOT NULL DEFAULT ''`, the source or `''`. The server adds the column to an older file when
+  it opens it; a reader that may meet a file from before should look for the column
+  (`PRAGMA table_info(entries)`) and read `''` without it.
+- **Older apps ignore it:** the phone parses entries with `org.json` and reads only the keys it
+  knows, the web app likewise, and xrnrule's `HabitServer` decodes with `ignoreUnknownKeys`.
+  Before 2026-12-04 the phone and the web app showed an automatic tick like any other.
+
+The phone keeps the marks it has been sent in `files/xrnsync-auto.json` (habit uuid and day → the
+source and the value it was sent with), apart from Loop's database, so the mark needs no change to
+Loop's tables or backups; a day whose value has changed here since shows no bolt.
+
 ### The web app
 
 `web/` is the phone's list and habit page for a browser, with no build step. `loop.js` holds
