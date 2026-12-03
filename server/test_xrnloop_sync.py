@@ -237,6 +237,74 @@ class AutoTest(unittest.TestCase):
         self.assertEqual([("scale", "2026-11-14", YES_MANUAL)], [(e["habit"], e["date"], e["value"]) for e in changed])
         self.assertEqual(int(datetime.datetime(2026, 11, 14, self.START).timestamp() * 1000), changed[0]["mtime"], "stamped at the day's start")
 
+    def weighed(self):
+        return {"/api/v1/health/weight": {"weighings": [{"at": self.at(14, 8)}]}}
+
+    def test_a_tick_says_which_rule_wrote_it(self):
+        seq = self.store.seq()
+        self.round([{"habit": "scale", "from": "weight"}], self.weighed())
+        self.store.apply({"entries": [{"habit": "pantry", "date": "2026-11-14", "value": YES_MANUAL, "notes": "", "mtime": 5}]})
+        changed = {e["habit"]: e for e in self.store.changes(seq)["entries"]}
+        self.assertEqual("weight", changed["scale"].get("auto"))
+        self.assertNotIn("auto", changed["pantry"], "an entry made by hand has no mark at all")
+        self.assertEqual("weight", self.store.entry("scale", "2026-11-14").get("auto"))
+
+    def test_a_closing_says_which_rule_wrote_it(self):
+        self.round(self.SCALE, self.NOTHING)
+        self.round(self.SCALE, self.NOTHING, now=self.next_morning())
+        self.assertEqual((NO, "weight"), (self.value("scale", "2026-11-14"), self.store.entry("scale", "2026-11-14").get("auto")))
+
+    def test_a_change_from_any_device_clears_the_mark_and_a_resend_keeps_it(self):
+        self.round([{"habit": "scale", "from": "weight"}], self.weighed())
+        stored = self.store.entry("scale", "2026-11-14")
+        # A restored server hears the same day again from the phone: still the rule's.
+        again = {"habit": "scale", "date": "2026-11-14", "value": YES_MANUAL, "notes": "", "mtime": stored["mtime"] + 9}
+        self.store.apply({"entries": [again]})
+        self.assertEqual("weight", self.store.entry("scale", "2026-11-14").get("auto"))
+        # Unticked on the phone, then ticked again by hand: yours now.
+        for value in (NO, YES_MANUAL):
+            self.store.apply({"entries": [{**again, "value": value, "mtime": again["mtime"] + 10 + value}]})
+            self.assertNotIn("auto", self.store.entry("scale", "2026-11-14"))
+        seq = self.store.seq()
+        self.store.apply({"entries": [{**again, "value": SKIP, "mtime": again["mtime"] + 99}]})
+        self.assertNotIn("auto", self.store.changes(seq)["entries"][0])
+
+    def test_a_client_cannot_mark_its_own_write(self):
+        self.store.apply({"entries": [{"habit": "pantry", "date": "2026-11-14", "value": YES_MANUAL, "notes": "",
+                                       "mtime": 5, "auto": "inventory"}]})
+        self.assertNotIn("auto", self.store.entry("pantry", "2026-11-14"))
+        self.store.apply({"entries": [{"habit": "pantry", "date": "2026-11-15", "value": YES_MANUAL, "notes": "",
+                                       "mtime": 5, "auto": "inventory"}]}, auto="")
+        self.assertNotIn("auto", self.store.entry("pantry", "2026-11-15"))
+
+    def test_a_database_from_before_the_mark_gets_it(self):
+        import sqlite3
+        path = os.path.join(self.tmp.name, "old.sqlite")
+        old = sqlite3.connect(path)
+        old.executescript("""
+            CREATE TABLE meta(key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+            CREATE TABLE habits(uuid TEXT PRIMARY KEY, data TEXT NOT NULL, mtime INTEGER NOT NULL,
+                                deleted INTEGER NOT NULL DEFAULT 0, seq INTEGER NOT NULL);
+            CREATE TABLE entries(habit TEXT NOT NULL, date TEXT NOT NULL, value INTEGER NOT NULL,
+                                 notes TEXT NOT NULL DEFAULT '', mtime INTEGER NOT NULL, seq INTEGER NOT NULL,
+                                 PRIMARY KEY(habit, date));
+            INSERT INTO meta VALUES('seq', 2);
+            INSERT INTO habits VALUES('scale', '{"name": "Weigh in"}', 1, 0, 1);
+            INSERT INTO entries VALUES('scale', '2026-11-13', 2, '', 5, 2);""")
+        old.commit()
+        old.close()
+        store = srv.Store(path)
+        try:
+            self.assertEqual({"habit": "scale", "date": "2026-11-13", "value": YES_MANUAL, "notes": "", "mtime": 5, "seq": 2},
+                             store.changes(0)["entries"][0], "an entry from before has no mark")
+            srv.auto_round(store, [{"habit": "scale", "from": "weight"}], lambda path: self.weighed()["/api/v1/health/weight"], self.now)
+            self.assertEqual("weight", store.entry("scale", "2026-11-14").get("auto"))
+            store.db.close()
+            store = srv.Store(path)  # opened again: the column is there, and nothing is added twice
+            self.assertEqual("weight", store.entry("scale", "2026-11-14").get("auto"))
+        finally:
+            store.db.close()
+
     def test_a_hand_entry_made_offline_before_the_tick_still_wins(self):
         # 08:30 on the phone, without signal: the day set to "skip". 09:02: the server ticks it.
         made = int(datetime.datetime(2026, 11, 14, 8, 30).timestamp() * 1000)
@@ -313,7 +381,7 @@ class AutoTest(unittest.TestCase):
     def test_a_rule_for_no_habit_or_a_number_habit_writes_nothing(self):
         answers = {"/api/v1/health/weight": {"weighings": [{"at": self.at(14, 8)}]}}
         wrote, problems = self.round([{"habit": "Gone", "from": "weight"}, {"habit": "water", "from": "weight"},
-                                      {"habit": "scale", "from": "steps"}], answers)
+                                      {"habit": "scale", "from": "sleep"}], answers)
         self.assertEqual([], wrote)
         self.assertEqual(3, len(problems))
         self.assertEqual([], self.asked)
