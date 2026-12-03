@@ -29,6 +29,8 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.preference.EditTextPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
@@ -96,6 +98,7 @@ object XrnSyncPreferences {
             }
             true
         }
+        attachUpdate(fragment, sync)
         fragment.findPreference(KEY_AUTOSTART)?.setOnPreferenceClickListener { pref ->
             XrnBackground.openAutostart(pref.context)
             true
@@ -105,6 +108,37 @@ object XrnSyncPreferences {
             true
         }
         refresh(fragment)
+    }
+
+    /**
+     * Settings → Update (XrnUpdates): the installed version, or the newer one ready to install on a
+     * tap. Looked for once a process when Settings opens, and again on a tap.
+     */
+    private fun attachUpdate(fragment: PreferenceFragmentCompat, sync: XrnSync) {
+        val pref = fragment.findPreference(KEY_UPDATE) ?: return
+        val updates = sync.updates
+        val show = { showUpdate(pref, updates) }
+        updates.listen(show)
+        fragment.lifecycle.addObserver(
+            LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_DESTROY) updates.unlisten(show) }
+        )
+        pref.setOnPreferenceClickListener {
+            val state = updates.state
+            when {
+                updates.wantsInstall && !updates.canInstall() -> it.context.startActivity(updates.installPermission())
+                state is UpdateState.Ready || updates.wantsInstall -> thread(name = "xrnloop-install") { updates.install() }
+                updateRow(state, updates.installedName).second -> thread(name = "xrnloop-update") { updates.check() }
+            }
+            true
+        }
+        if (updates.state == UpdateState.Unknown && sync.settings.isConfigured) thread(name = "xrnloop-update") { updates.check() }
+        show()
+    }
+
+    private fun showUpdate(pref: Preference, updates: XrnUpdates) {
+        val (summary, tappable) = updateRow(updates.state, updates.installedName)
+        pref.summary = summary
+        pref.isEnabled = tappable
     }
 
     /**
@@ -139,6 +173,7 @@ object XrnSyncPreferences {
     /** Back on the settings screen (from the Autostart or Battery page): show what they say now. */
     fun resumed(fragment: PreferenceFragmentCompat) = refresh(fragment)
 
+    private const val KEY_UPDATE = "xrnsync_update"
     private const val KEY_AUTOSTART = "xrnsync_autostart"
     private const val KEY_BATTERY = "xrnsync_battery"
 

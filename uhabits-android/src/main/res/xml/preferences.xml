@@ -151,6 +151,11 @@
                 app:iconSpaceReserved="false" />
 
         <Preference
+                android:key="xrnsync_update"
+                android:title="@string/xrnsync_update"
+                app:iconSpaceReserved="false" />
+
+        <Preference
                 android:key="xrnsync_autostart"
                 android:title="@string/xrnsync_autostart"
                 app:iconSpaceReserved="false" />

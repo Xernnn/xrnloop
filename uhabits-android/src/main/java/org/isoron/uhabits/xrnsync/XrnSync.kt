@@ -85,6 +85,9 @@ class XrnSync(
 ) : CommandRunner.Listener {
 
     val settings = XrnSyncSettings(context)
+
+    /** Settings → Update: new builds from the same server, with the same login. */
+    val updates = XrnUpdates(context) { if (settings.isConfigured) XrnSyncApi(settings.url, settings.authorization) else null }
     private val appContext = context.applicationContext
     private val snapshotFile = File(context.filesDir, "xrnsync-snapshot.json")
     private val snapshots = KeptSnapshot(snapshotFile)
