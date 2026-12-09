@@ -90,6 +90,15 @@
                 android:value="org.isoron.uhabits.activities.habits.list.ListHabitsActivity" />
         </activity>
 
+        <!-- xrnloop: the week review (XRNLOOP.md). -->
+        <activity
+            android:name=".xrnreview.WeekReviewActivity"
+            android:label="@string/xrnreview_title">
+            <meta-data
+                android:name="android.support.PARENT_ACTIVITY"
+                android:value="org.isoron.uhabits.activities.habits.list.ListHabitsActivity" />
+        </activity>
+
         <activity
             android:name=".activities.settings.SettingsActivity"
             android:label="@string/settings">
