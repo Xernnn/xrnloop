@@ -180,10 +180,14 @@ export function computeScores(habit, computed, from, to) {
   return scores;
 }
 
-/** StreakList.recompute: [begin, end] day ranges, newest first. */
+/**
+ * StreakList.recompute: [begin, end] day ranges, newest first. A skip keeps a streak going, for a
+ * number habit too (Loop 2.3.2, upstream 2ecabbb): as an amount it was 0.003, short of any target.
+ */
 export function computeStreaks(habit, computed, from, to) {
   const { type, targetType, targetValue } = habit.data;
   const hit = (v) => {
+    if (v === SKIP) return true;
     if (type !== NUMERICAL) return v > 0;
     return targetType === AT_LEAST ? v / 1000 >= targetValue : v !== UNKNOWN && v / 1000 <= targetValue;
   };

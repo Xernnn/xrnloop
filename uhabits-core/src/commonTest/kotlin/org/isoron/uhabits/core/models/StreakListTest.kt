@@ -64,4 +64,20 @@ class StreakListTest : BaseUnitTest() {
         assertEquals(1, best.size)
         assertEquals(1, best[0].length)
     }
+
+    @Test
+    fun testGetBest_skipDoesNotBreakNumericalAtLeastStreak() {
+        // Upstream 2ecabbb (Loop 2.3.2): a skip on an "at least" number habit was 0.003 of an
+        // amount, short of any target, so it ended the streak as a miss would.
+        habit = fixtures.createEmptyNumericalHabit(NumericalHabitType.AT_LEAST)
+        with(habit.originalEntries) {
+            add(Entry(today, 2000))
+            add(Entry(today.minus(1), Entry.SKIP))
+            add(Entry(today.minus(2), 2000))
+        }
+        habit.recompute()
+        val best = habit.streaks.getBest(10)
+        assertEquals(1, best.size)
+        assertEquals(3, best[0].length)
+    }
 }
