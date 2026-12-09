@@ -237,6 +237,74 @@ class AutoTest(unittest.TestCase):
         self.assertEqual([("scale", "2026-11-14", YES_MANUAL)], [(e["habit"], e["date"], e["value"]) for e in changed])
         self.assertEqual(int(datetime.datetime(2026, 11, 14, self.START).timestamp() * 1000), changed[0]["mtime"], "stamped at the day's start")
 
+    def weighed(self):
+        return {"/api/v1/health/weight": {"weighings": [{"at": self.at(14, 8)}]}}
+
+    def test_a_tick_says_which_rule_wrote_it(self):
+        seq = self.store.seq()
+        self.round([{"habit": "scale", "from": "weight"}], self.weighed())
+        self.store.apply({"entries": [{"habit": "pantry", "date": "2026-11-14", "value": YES_MANUAL, "notes": "", "mtime": 5}]})
+        changed = {e["habit"]: e for e in self.store.changes(seq)["entries"]}
+        self.assertEqual("weight", changed["scale"].get("auto"))
+        self.assertNotIn("auto", changed["pantry"], "an entry made by hand has no mark at all")
+        self.assertEqual("weight", self.store.entry("scale", "2026-11-14").get("auto"))
+
+    def test_a_closing_says_which_rule_wrote_it(self):
+        self.round(self.SCALE, self.NOTHING)
+        self.round(self.SCALE, self.NOTHING, now=self.next_morning())
+        self.assertEqual((NO, "weight"), (self.value("scale", "2026-11-14"), self.store.entry("scale", "2026-11-14").get("auto")))
+
+    def test_a_change_from_any_device_clears_the_mark_and_a_resend_keeps_it(self):
+        self.round([{"habit": "scale", "from": "weight"}], self.weighed())
+        stored = self.store.entry("scale", "2026-11-14")
+        # A restored server hears the same day again from the phone: still the rule's.
+        again = {"habit": "scale", "date": "2026-11-14", "value": YES_MANUAL, "notes": "", "mtime": stored["mtime"] + 9}
+        self.store.apply({"entries": [again]})
+        self.assertEqual("weight", self.store.entry("scale", "2026-11-14").get("auto"))
+        # Unticked on the phone, then ticked again by hand: yours now.
+        for value in (NO, YES_MANUAL):
+            self.store.apply({"entries": [{**again, "value": value, "mtime": again["mtime"] + 10 + value}]})
+            self.assertNotIn("auto", self.store.entry("scale", "2026-11-14"))
+        seq = self.store.seq()
+        self.store.apply({"entries": [{**again, "value": SKIP, "mtime": again["mtime"] + 99}]})
+        self.assertNotIn("auto", self.store.changes(seq)["entries"][0])
+
+    def test_a_client_cannot_mark_its_own_write(self):
+        self.store.apply({"entries": [{"habit": "pantry", "date": "2026-11-14", "value": YES_MANUAL, "notes": "",
+                                       "mtime": 5, "auto": "inventory"}]})
+        self.assertNotIn("auto", self.store.entry("pantry", "2026-11-14"))
+        self.store.apply({"entries": [{"habit": "pantry", "date": "2026-11-15", "value": YES_MANUAL, "notes": "",
+                                       "mtime": 5, "auto": "inventory"}]}, auto="")
+        self.assertNotIn("auto", self.store.entry("pantry", "2026-11-15"))
+
+    def test_a_database_from_before_the_mark_gets_it(self):
+        import sqlite3
+        path = os.path.join(self.tmp.name, "old.sqlite")
+        old = sqlite3.connect(path)
+        old.executescript("""
+            CREATE TABLE meta(key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+            CREATE TABLE habits(uuid TEXT PRIMARY KEY, data TEXT NOT NULL, mtime INTEGER NOT NULL,
+                                deleted INTEGER NOT NULL DEFAULT 0, seq INTEGER NOT NULL);
+            CREATE TABLE entries(habit TEXT NOT NULL, date TEXT NOT NULL, value INTEGER NOT NULL,
+                                 notes TEXT NOT NULL DEFAULT '', mtime INTEGER NOT NULL, seq INTEGER NOT NULL,
+                                 PRIMARY KEY(habit, date));
+            INSERT INTO meta VALUES('seq', 2);
+            INSERT INTO habits VALUES('scale', '{"name": "Weigh in"}', 1, 0, 1);
+            INSERT INTO entries VALUES('scale', '2026-11-13', 2, '', 5, 2);""")
+        old.commit()
+        old.close()
+        store = srv.Store(path)
+        try:
+            self.assertEqual({"habit": "scale", "date": "2026-11-13", "value": YES_MANUAL, "notes": "", "mtime": 5, "seq": 2},
+                             store.changes(0)["entries"][0], "an entry from before has no mark")
+            srv.auto_round(store, [{"habit": "scale", "from": "weight"}], lambda path: self.weighed()["/api/v1/health/weight"], self.now)
+            self.assertEqual("weight", store.entry("scale", "2026-11-14").get("auto"))
+            store.db.close()
+            store = srv.Store(path)  # opened again: the column is there, and nothing is added twice
+            self.assertEqual("weight", store.entry("scale", "2026-11-14").get("auto"))
+        finally:
+            store.db.close()
+
     def test_a_hand_entry_made_offline_before_the_tick_still_wins(self):
         # 08:30 on the phone, without signal: the day set to "skip". 09:02: the server ticks it.
         made = int(datetime.datetime(2026, 11, 14, 8, 30).timestamp() * 1000)
@@ -306,6 +374,44 @@ class AutoTest(unittest.TestCase):
         self.assertIsNone(self.value("pantry", "2026-11-13"))
         self.assertEqual(["/api/v1/inventory"], self.asked, "it takes no range")
 
+    def ms(self, day, hour, minute=0):
+        return int(datetime.datetime(2026, 11, day, hour, minute).timestamp() * 1000)
+
+    def test_steps_tick_once_the_habit_days_steps_reach_the_rule(self):
+        rules = [{"habit": "Walk", "from": "steps", "steps": 8000}]
+        self.store.apply({"habits": [{"uuid": "walk", "mtime": 1, "data": {"name": "Walk"}}]})
+        # The hub's hour buckets from each midnight: 02:00 on the 14th is the 13th's habit day,
+        # 02:00 on the 15th still the 14th's.
+        def steps(*buckets):
+            return {"/api/v1/health/steps": {"from": "2026-11-14", "to": "2026-11-15", "every": 60, "buckets": list(buckets)}}
+        self.round(rules, steps([self.ms(14, 2), 5000], [self.ms(14, 9), 4000], [self.ms(14, 18), 3999]))
+        self.assertIsNone(self.value("walk", "2026-11-14"), "7,999 steps of the day, the 02:00 ones being the 13th's")
+        self.assertEqual(["/api/v1/health/steps?from=2026-11-14&to=2026-11-15"], self.asked)
+        wrote, problems = self.round(rules, steps([self.ms(14, 9), 4000], [self.ms(14, 18), 3999], [self.ms(15, 2), 1]),
+                                     now=datetime.datetime(2026, 11, 15, 2, 30))
+        self.assertEqual((["steps 2026-11-14 yes"], []), (wrote, problems))
+        self.assertEqual((YES_MANUAL, "steps"), (self.value("walk", "2026-11-14"), self.store.entry("walk", "2026-11-14").get("auto")))
+        self.assertIsNone(self.value("walk", "2026-11-13"))
+
+    def test_steps_count_ten_thousand_unless_the_rule_says(self):
+        self.store.apply({"habits": [{"uuid": "walk", "mtime": 1, "data": {"name": "Walk"}}]})
+        some = {"/api/v1/health/steps": {"buckets": [[self.ms(14, 9), 9999]]}}
+        self.round([{"habit": "walk", "from": "steps"}], some)
+        self.assertIsNone(self.value("walk", "2026-11-14"))
+        self.round([{"habit": "walk", "from": "steps"}], {"/api/v1/health/steps": {"buckets": [[self.ms(14, 9), 9999], [self.ms(14, 10), 1]]}})
+        self.assertEqual(YES_MANUAL, self.value("walk", "2026-11-14"))
+
+    def test_steps_from_a_wrong_rule_or_answer_write_nothing(self):
+        self.store.apply({"habits": [{"uuid": "walk", "mtime": 1, "data": {"name": "Walk"}}]})
+        lots = {"/api/v1/health/steps": {"buckets": [[self.ms(14, 9), 50000]]}}
+        for goal in (0, -5, "8000", True):
+            wrote, problems = self.round([{"habit": "walk", "from": "steps", "steps": goal}], lots)
+            self.assertEqual(([], ["steps: steps must be a number above 0"]), (wrote, problems), goal)
+        for buckets in ([["09:00", 50000]], [[self.ms(14, 9), None]], [[self.ms(14, 9)]], [5]):
+            wrote, problems = self.round([{"habit": "walk", "from": "steps"}], {"/api/v1/health/steps": {"buckets": buckets}})
+            self.assertEqual(([], 1), (wrote, len(problems)), buckets)
+        self.assertIsNone(self.value("walk", "2026-11-14"))
+
     def test_a_habit_is_named_with_or_without_the_emoji_variation_mark(self):
         self.round([{"habit": "\u2696", "from": "weight"}], {"/api/v1/health/weight": {"weighings": [{"at": self.at(14, 8)}]}})
         self.assertEqual(YES_MANUAL, self.value("scale", "2026-11-14"))
@@ -313,7 +419,7 @@ class AutoTest(unittest.TestCase):
     def test_a_rule_for_no_habit_or_a_number_habit_writes_nothing(self):
         answers = {"/api/v1/health/weight": {"weighings": [{"at": self.at(14, 8)}]}}
         wrote, problems = self.round([{"habit": "Gone", "from": "weight"}, {"habit": "water", "from": "weight"},
-                                      {"habit": "scale", "from": "steps"}], answers)
+                                      {"habit": "scale", "from": "sleep"}], answers)
         self.assertEqual([], wrote)
         self.assertEqual(3, len(problems))
         self.assertEqual([], self.asked)
@@ -1230,6 +1336,63 @@ class HttpTest(unittest.TestCase):
         finally:
             srv.MAX_BODY = old
 
+
+    # ---- the phone app's releases (/update/) ----------------------------------------------------
+
+    def put_release(self):
+        folder = os.path.join(srv.args.data, "update")
+        os.makedirs(folder, exist_ok=True)
+        apk = os.urandom(100_000)
+        doc = {"versionCode": 20405, "versionName": "2.4.5", "apk": "xrnloop-20405.apk", "size": len(apk),
+               "sha256": hashlib.sha256(apk).hexdigest()}
+        with open(os.path.join(folder, "xrnloop-20405.apk"), "wb") as f:
+            f.write(apk)
+        with open(os.path.join(folder, "app.json"), "w") as f:
+            json.dump(doc, f)
+        return doc, apk
+
+    def release_get(self, path, headers):
+        conn = http.client.HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=10)
+        conn.request("GET", path, headers=headers)
+        res = conn.getresponse()
+        body = res.read()
+        conn.close()
+        return res.status, body, res
+
+    def test_releases_are_served_with_the_login(self):
+        doc, apk = self.put_release()
+        status, body, res = self.release_get("/xrnloop/update/app.json", {"Authorization": self.basic()})
+        self.assertEqual((200, doc), (status, json.loads(body)))
+        self.assertEqual("no-store", res.getheader("Cache-Control"))
+        status, body, res = self.release_get("/update/xrnloop-20405.apk", {"Authorization": self.basic()})
+        self.assertEqual((200, apk), (status, body))
+        self.assertEqual("application/vnd.android.package-archive", res.getheader("Content-Type"))
+        self.assertEqual("nosniff", res.getheader("X-Content-Type-Options"))
+        status, res = self.raw("HEAD", "/update/xrnloop-20405.apk", headers={"Authorization": self.basic()})
+        self.assertEqual((200, str(len(apk))), (status, res.getheader("Content-Length")))
+
+    def test_releases_take_a_device_login(self):
+        doc, _ = self.put_release()
+        token, entry = self.a_token()
+        other, elsewhere = self.a_token(services=("xrnimg",))
+        self.write_tokens([entry, elsewhere])
+        status, body, _ = self.release_get("/update/app.json", {"Authorization": f"Bearer {token}", "X-Forwarded-For": "203.0.113.140"})
+        self.assertEqual((200, doc), (status, json.loads(body)))
+        self.assertEqual(403, self.release_get("/update/app.json", {"Authorization": f"Bearer {other}", "X-Forwarded-For": "203.0.113.140"})[0])
+
+    def test_without_the_login_no_release_is_told_apart(self):
+        self.put_release()
+        for name in ("app.json", "xrnloop-20405.apk", "xrnloop-1.apk"):
+            status, body, res = self.release_get(f"/update/{name}", {"X-Forwarded-For": "203.0.113.141"})
+            self.assertEqual((401, b"login required"), (status, body), name)
+        self.assertEqual(401, self.release_get("/update/app.json", {"Authorization": self.basic("nope"), "X-Forwarded-For": "203.0.113.142"})[0])
+
+    def test_only_a_release_file_by_its_plain_name(self):
+        self.put_release()
+        login = {"Authorization": self.basic()}
+        for path in ("/update/xrnloop-1.apk", "/update/../users", "/update/%2e%2e%2fusers.json", "/update/.app.json",
+                     "/update/app.txt", "/update/sub/app.json", "/update/"):
+            self.assertEqual(404, self.release_get(path, login)[0], path)
 
     # ---- device logins (DeviceTokens) ---------------------------------------------------------
 

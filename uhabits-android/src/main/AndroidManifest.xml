@@ -26,6 +26,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- xrnloop: Settings → Update installs a new build from the sync server (XrnUpdates). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -142,6 +144,11 @@
             android:launchMode="singleInstance"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- xrnloop: how an update's install went (XrnUpdates). -->
+        <receiver
+            android:name=".xrnsync.XrnUpdateReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".widgets.CheckmarkWidgetProvider"

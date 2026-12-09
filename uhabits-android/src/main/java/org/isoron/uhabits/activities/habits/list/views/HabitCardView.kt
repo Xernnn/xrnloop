@@ -49,6 +49,7 @@ import org.isoron.uhabits.utils.currentTheme
 import org.isoron.uhabits.utils.dp
 import org.isoron.uhabits.utils.sres
 import org.isoron.uhabits.xrnrule.XrnruleLinkBadge
+import org.isoron.uhabits.xrnsync.XrnSync
 
 @Inject
 class HabitCardViewFactory(
@@ -183,6 +184,8 @@ class HabitCardView(
                 val location = getAbsoluteButtonLocation(date)
                 habit?.let { behavior.onEdit(it, date, location.x, location.y) }
             }
+            // xrnloop: a bolt on a day the server's own rule wrote (XRNLOOP.md).
+            autoMarked = { date, value -> XrnSync.instance?.autoMarks?.marked(habit?.uuid, date, value) == true }
         }
 
         numberPanel = numberPanelFactory.create().apply {

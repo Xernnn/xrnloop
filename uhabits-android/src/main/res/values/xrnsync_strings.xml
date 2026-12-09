@@ -8,7 +8,10 @@
     <string name="xrnsync_password">Password</string>
     <string name="xrnsync_password_set">Set</string>
     <string name="xrnsync_password_unset">Not set</string>
+    <string name="xrnsync_device">Device login</string>
+    <string name="xrnsync_device_wrong">Not a device login</string>
     <string name="xrnsync_now">Sync now</string>
+    <string name="xrnsync_update">Update</string>
     <string name="xrnsync_not_configured">Fill in the address, user and password to sync</string>
     <string name="xrnsync_never">Not synced yet</string>
     <string name="xrnsync_running">Syncing…</string>

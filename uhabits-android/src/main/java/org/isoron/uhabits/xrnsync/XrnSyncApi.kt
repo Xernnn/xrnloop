@@ -19,17 +19,22 @@
 
 package org.isoron.uhabits.xrnsync
 
-import android.util.Base64
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** The calls xrnloop-sync answers (see `server/xrnloop-sync.py`). Blocking; call off the main thread. */
-class XrnSyncApi(private val baseUrl: String, user: String, password: String) {
-    private val auth = "Basic " + Base64.encodeToString("$user:$password".toByteArray(), Base64.NO_WRAP)
+/**
+ * The calls xrnloop-sync answers (see `server/xrnloop-sync.py`). Blocking; call off the main thread.
+ * [auth] is the `Authorization` header: the password, or a device login ([XrnSyncSettings.authorization]).
+ */
+class XrnSyncApi(private val baseUrl: String, private val auth: String) {
 
     class AuthException : IOException("the server refused the user name or password")
+
+    /** 403: a device login that is right, but not for xrnloop. */
+    class NotForThisException : IOException("this device login doesn't reach xrnloop")
 
     /** Any other answer outside 2xx; [code] 429 means too many wrong passwords from this address. */
     class ServerException(val code: Int, message: String) : IOException(message)
@@ -63,6 +68,7 @@ class XrnSyncApi(private val baseUrl: String, user: String, password: String) {
             }
             val code = conn.responseCode
             if (code == HttpURLConnection.HTTP_UNAUTHORIZED) throw AuthException()
+            if (code == HttpURLConnection.HTTP_FORBIDDEN) throw NotForThisException()
             if (code == HttpURLConnection.HTTP_CONFLICT) throw StaleEpochException()
             if (code !in 200..299) {
                 val text = conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
@@ -74,7 +80,47 @@ class XrnSyncApi(private val baseUrl: String, user: String, password: String) {
         }
     }
 
+    /** A small text file ([path] under the server, e.g. `/update/app.json`), or null when there is none (404). */
+    fun text(path: String): String? = open(path) { conn ->
+        if (conn.responseCode == HttpURLConnection.HTTP_NOT_FOUND) null else conn.inputStream.bufferedReader().use { it.readText() }
+    }
+
+    /** Downloads [path] into [target]; false when it isn't [size] bytes, or more than that comes. */
+    fun download(path: String, target: File, size: Long): Boolean = open(path, DOWNLOAD_TIMEOUT_MS) { conn ->
+        var written = 0L
+        conn.inputStream.use { input ->
+            target.outputStream().use { out ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    written += n
+                    if (written > size) return@open false
+                    out.write(buffer, 0, n)
+                }
+            }
+        }
+        written == size
+    }
+
+    private fun <T> open(path: String, readMs: Int = TIMEOUT_MS, read: (HttpURLConnection) -> T): T {
+        val conn = URL(baseUrl + path).openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = TIMEOUT_MS
+            conn.readTimeout = readMs
+            conn.setRequestProperty("Authorization", auth)
+            val code = conn.responseCode
+            if (code == HttpURLConnection.HTTP_UNAUTHORIZED) throw AuthException()
+            if (code == HttpURLConnection.HTTP_FORBIDDEN) throw NotForThisException()
+            if (code != HttpURLConnection.HTTP_NOT_FOUND && code !in 200..299) throw ServerException(code, "server answered $code")
+            return read(conn)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     companion object {
         private const val TIMEOUT_MS = 20_000
+        private const val DOWNLOAD_TIMEOUT_MS = 60_000
     }
 }
