@@ -3,7 +3,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Worker } from "node:worker_threads";
 
-import { AT_LEAST, AT_MOST, MAX_STEP, SKIP, UNKNOWN, cleanStep, dayTargetEntry, formatStep, stepEntry, steppedEntry } from "../loop.js";
+import {
+  AT_LEAST, AT_MOST, MAX_STEP, NO, NUMERICAL, SKIP, UNKNOWN, YES_MANUAL, YES_NO,
+  cleanStep, computeStreaks, dayTargetEntry, formatStep, stepEntry, steppedEntry,
+} from "../loop.js";
 
 const habit = (targetValue, freqDen, targetType = AT_LEAST) => ({ data: { targetValue, freqDen, targetType } });
 
@@ -91,4 +94,27 @@ test("the form takes a step from a thousandth to 100000", () => {
 
 test("a step's keys say it to the thousandth", () => {
   assert.deepEqual([250, 1000, 1, 1500, 100000000].map(formatStep), ["0.25", "1", "0.001", "1.5", "100000"]);
+});
+
+// ---- streaks (loop.js computeStreaks, Loop's StreakList) --------------------------------------
+
+/** Day 100 is today; `values` are days 100, 99, 98, … as entries. */
+const streaksOf = (data, values) => {
+  const computed = new Map(values.map((v, i) => [100 - i, v]));
+  return computeStreaks({ data }, computed, 100 - values.length + 1, 100);
+};
+const run = { type: NUMERICAL, targetType: AT_LEAST, targetValue: 2 };
+
+test("a skip keeps an at-least number habit's streak going, as on the phone", () => {
+  // Loop 2.3.2 (upstream 2ecabbb): the skip's 0.003 used to fall short of the target and end it.
+  assert.deepEqual(streaksOf(run, [2000, SKIP, 2000]), [[98, 100]]);
+});
+
+test("a skip keeps an at-most one going and a yes/no one, a miss ends each", () => {
+  const screen = { type: NUMERICAL, targetType: AT_MOST, targetValue: 45 };
+  assert.deepEqual(streaksOf(screen, [30000, SKIP, 30000]), [[98, 100]]);
+  assert.deepEqual(streaksOf({ type: YES_NO }, [YES_MANUAL, SKIP, YES_MANUAL]), [[98, 100]]);
+  assert.deepEqual(streaksOf(run, [2000, 1000, 2000]), [[100, 100], [98, 98]]);
+  assert.deepEqual(streaksOf(run, [2000, UNKNOWN, 2000]), [[100, 100], [98, 98]]);
+  assert.deepEqual(streaksOf({ type: YES_NO }, [YES_MANUAL, NO, YES_MANUAL]), [[100, 100], [98, 98]]);
 });

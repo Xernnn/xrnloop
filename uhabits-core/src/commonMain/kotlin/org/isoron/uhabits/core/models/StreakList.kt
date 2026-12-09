@@ -47,7 +47,11 @@ class StreakList {
             .getByInterval(from, to)
             .filter {
                 val value = it.value
-                if (isNumerical) {
+                // A skip keeps a streak going, for a number habit as for a yes/no one (upstream
+                // 2ecabbb, Loop 2.3.2). The web app's computeStreaks matches.
+                if (value == Entry.SKIP) {
+                    true
+                } else if (isNumerical) {
                     when (targetType) {
                         NumericalHabitType.AT_LEAST -> value / 1000.0 >= targetValue
                         NumericalHabitType.AT_MOST -> value != Entry.UNKNOWN && value / 1000.0 <= targetValue
