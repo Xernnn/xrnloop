@@ -42,6 +42,9 @@ leaves out, so an older client (xrnloop) can't wipe fields it doesn't know (`ico
     POST /api/session          with Basic auth: sets the web app's login cookie (below); a
                                device token can't
     DELETE /api/session        signs the browser out, and ends its cookie on every server (below)
+    GET  /update/<name>        the phone app's releases, with the login: app.json (the newest
+                               build, its APK's name, size and SHA-256) and the APK beside it,
+                               from <data>/update (scripts/release.py puts them there)
     GET  /health               200 "ok", no login (for monitoring)
     GET  /, /app.js, ...       the web app (static files, no login; the data needs one)
 
@@ -62,14 +65,16 @@ xrnhub, xrnrule-sync and xrnins (which take the same cookie) also write to and r
              "color", "freqNum", "freqDen", "type", "targetType", "targetValue", "step", "unit",
              "archived", "position", "reminder": null | {"hour", "minute", "days"},
              "icon", "timer"}}
-    entry:  {"habit", "date": "YYYY-MM-DD", "value", "notes", "mtime", "seq"}
+    entry:  {"habit", "date": "YYYY-MM-DD", "value", "notes", "mtime", "seq", "auto"?}
 
 `icon` and `timer` are xrnrule's: an icon name, and whether a numerical habit counts minutes
 with its focus timer. `step` (2026-11-15) is what xrnloop's number flick adds with + and takes
 off with −, in the habit's unit; more than 0, and 1 when a write never gave one. A habit stored
 before it comes back without it until it is next written, and clients read that as 1; a write
 that leaves it out (xrnrule, an older xrnloop) keeps the stored one, as for any field. Writes
-may add "baseSeq" to any record (see above).
+may add "baseSeq" to any record (see above). An entry's `auto` (2026-12-04) names the rule that
+wrote what it says now (below: "weight", "steps", ...) and is left out otherwise; a client never
+sets it, and its write that changes the entry's value or notes clears it.
 
 Entry values are Loop's: UNKNOWN=-1, NO=0, YES_AUTO=1, YES_MANUAL=2, SKIP=3; numerical habits
 store the amount x1000.
@@ -82,13 +87,15 @@ two minutes whether a habit's day already shows what the habit stands for, and t
      "rules": [{"habit": "Weigh in", "from": "weight", "missed": "no"},
                {"habit": "Plan the day", "from": "calendar", "hours": 8},
                {"habit": "Log spending", "from": "money"},
-               {"habit": "Pantry", "from": "inventory"}]}
+               {"habit": "Pantry", "from": "inventory"},
+               {"habit": "Walk", "from": "steps", "steps": 8000}]}
 
 `habit` is a yes/no habit's name or uuid. `from` is what ticks it: `weight` (a weighing that
 day), `calendar` (at least `hours` of timed events that day, overlaps counted once, and only the
 time that has passed unless the rule adds `"planned": true`), `money` (a
-transaction entered that day, not one a repeating bill made) or `inventory` (anything done to an
-item that day). A day is the habit day, from dayStartHour to the next. A tick is an ordinary
+transaction entered that day, not one a repeating bill made), `inventory` (anything done to an
+item that day) or `steps` (at least `steps` steps that day, 10,000 unless the rule says; the watch's
+or the phone's, whichever counted more, as the hub adds them up). A day is the habit day, from dayStartHour to the next. A tick is an ordinary
 entry (YES_MANUAL), written over "not entered" or "no", never over a tick or a skip, and it is
 never taken back. Only today is written, while it is today: a day left unmet stays as it is,
 and a day that is over is never touched, whatever arrives later. One exception, for a rule that
@@ -144,6 +151,10 @@ SESSION_S = 30 * 86400
 YES_NO = 0
 AT_LEAST = 0
 UNKNOWN, NO, YES_AUTO, YES_MANUAL, SKIP = -1, 0, 1, 2, 3  # an entry's value, as Loop has them
+
+# The phone app's releases (scripts/release.py puts them in <data>/update): a plain file name, no path.
+UPDATE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(?:json|apk)")
+UPDATE_TYPES = {".json": "application/json; charset=utf-8", ".apk": "application/vnd.android.package-archive"}
 
 AUTO_EVERY_S = 120  # how often the habits that tick themselves are looked at
 AUTO_TIMEOUT_S = 20
@@ -679,7 +690,7 @@ CREATE TABLE IF NOT EXISTS habits(
     deleted INTEGER NOT NULL DEFAULT 0, seq INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS entries(
     habit TEXT NOT NULL, date TEXT NOT NULL, value INTEGER NOT NULL, notes TEXT NOT NULL DEFAULT '',
-    mtime INTEGER NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY(habit, date));
+    mtime INTEGER NOT NULL, seq INTEGER NOT NULL, auto TEXT NOT NULL DEFAULT '', PRIMARY KEY(habit, date));
 CREATE INDEX IF NOT EXISTS habits_seq ON habits(seq);
 CREATE INDEX IF NOT EXISTS entries_seq ON entries(seq);
 """
@@ -748,6 +759,15 @@ def parse_day(text):
     return date(y, m, d)
 
 
+def entry_doc(row):
+    """An entry as clients get it, from (habit, date, value, notes, mtime, seq, auto): `auto` only
+    when one of the server's rules wrote what it says now (XRNLOOP.md, "Where a tick came from")."""
+    doc = {"habit": row[0], "date": row[1], "value": row[2], "notes": row[3], "mtime": row[4], "seq": row[5]}
+    if row[6]:
+        doc["auto"] = row[6]
+    return doc
+
+
 class Store:
     """One user's habits. All access goes through `lock`; `changed` wakes long-polls."""
 
@@ -755,6 +775,10 @@ class Store:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.executescript(SCHEMA)
+        # A file from before 2026-12-04 has no `auto`: added, '' on every entry it holds.
+        if "auto" not in {r[1] for r in self.db.execute("PRAGMA table_info(entries)")}:
+            self.db.execute("ALTER TABLE entries ADD COLUMN auto TEXT NOT NULL DEFAULT ''")
+            self.db.commit()
         self.db.execute("PRAGMA journal_mode=WAL")
         self.lock = threading.Lock()
         self.changed = threading.Condition(self.lock)
@@ -796,16 +820,18 @@ class Store:
             raise ValueError("baseSeq must be a number")
         return value
 
-    def apply(self, body):
+    def apply(self, body, auto=""):
+        """Takes a client's write. [auto]: the rule that wrote it, for auto_round's own writes
+        only; a client's never sets an entry's `auto`, and one that changes the entry clears it."""
         with self.lock:
             try:
-                return self._apply(body)
+                return self._apply(body, auto)
             except BaseException:
                 # Nothing of a write that fails half way stays, or the next one would commit it.
                 self.db.rollback()
                 raise
 
-    def _apply(self, body):
+    def _apply(self, body, auto):
         """`apply` under the lock."""
         epoch = body.get("epoch")
         if epoch is not None:
@@ -867,17 +893,18 @@ class Store:
                                   (habit, day)).fetchone()
             if row is None:
                 seq = self._next_seq()
-                self.db.execute("INSERT INTO entries(habit, date, value, notes, mtime, seq) VALUES(?,?,?,?,?,?)",
-                                (habit, day, value, notes, mtime, seq))
+                self.db.execute("INSERT INTO entries(habit, date, value, notes, mtime, seq, auto) VALUES(?,?,?,?,?,?,?)",
+                                (habit, day, value, notes, mtime, seq, auto))
                 accepted_entries.append({"habit": habit, "date": day, "seq": seq})
             elif (row[0], row[1]) == (value, notes):
+                # The same day again (a phone sending everything after a restore): it keeps `auto`.
                 if mtime > row[2]:
                     self.db.execute("UPDATE entries SET mtime=? WHERE habit=? AND date=?", (mtime, habit, day))
                 accepted_entries.append({"habit": habit, "date": day, "seq": row[3]})
             elif self._wins(mtime, f"{value}:{notes}", row[2], f"{row[0]}:{row[1]}", if_absent, base_seq, row[3]):
                 seq = self._next_seq()
-                self.db.execute("UPDATE entries SET value=?, notes=?, mtime=?, seq=? WHERE habit=? AND date=?",
-                                (value, notes, mtime, seq, habit, day))
+                self.db.execute("UPDATE entries SET value=?, notes=?, mtime=?, seq=?, auto=? WHERE habit=? AND date=?",
+                                (value, notes, mtime, seq, auto, habit, day))
                 accepted_entries.append({"habit": habit, "date": day, "seq": seq})
             else:
                 rejected_entries.append(self._entry_row(habit, day))
@@ -891,9 +918,9 @@ class Store:
         return {"uuid": row[0], "data": json.loads(row[1]), "mtime": row[2], "deleted": bool(row[3]), "seq": row[4]}
 
     def _entry_row(self, habit, day):
-        row = self.db.execute("SELECT habit, date, value, notes, mtime, seq FROM entries WHERE habit=? AND date=?",
+        row = self.db.execute("SELECT habit, date, value, notes, mtime, seq, auto FROM entries WHERE habit=? AND date=?",
                               (habit, day)).fetchone()
-        return {"habit": row[0], "date": row[1], "value": row[2], "notes": row[3], "mtime": row[4], "seq": row[5]}
+        return entry_doc(row)
 
     def epoch(self):
         """
@@ -947,12 +974,9 @@ class Store:
                     "SELECT uuid, data, mtime, deleted, seq FROM habits WHERE seq>? AND seq<=? ORDER BY seq",
                     (since, upto))
             ]
-            entries = [
-                {"habit": r[0], "date": r[1], "value": r[2], "notes": r[3], "mtime": r[4], "seq": r[5]}
-                for r in self.db.execute(
-                    "SELECT habit, date, value, notes, mtime, seq FROM entries WHERE seq>? AND seq<=? ORDER BY seq",
-                    (since, upto))
-            ]
+            entries = [entry_doc(r) for r in self.db.execute(
+                "SELECT habit, date, value, notes, mtime, seq, auto FROM entries WHERE seq>? AND seq<=? ORDER BY seq",
+                (since, upto))]
             return {"seq": upto, "more": upto < latest, "habits": habits, "entries": entries,
                     "dayStartHour": self.day_start_hour(), "epoch": current}
 
@@ -1051,6 +1075,24 @@ def auto_stocked(answer, lo, hi, rule, now):
                for m in (auto_moment(h.get("date")) for h in item.get("history") or []) if m)
 
 
+def auto_walked(answer, lo, hi, rule, now):
+    """Whether the day's steps reach the rule's "steps" (10,000 unless it says). The hub sums them
+    in buckets from each midnight, an hour each by default, so the day's start hour is a bucket's
+    edge; a bucket counts toward the day it starts in."""
+    goal = rule.get("steps", 10000)
+    if isinstance(goal, bool) or not isinstance(goal, (int, float)) or goal <= 0:
+        raise ValueError("steps must be a number above 0")
+    walked, first, last = 0, lo.timestamp() * 1000, hi.timestamp() * 1000
+    for bucket in answer.get("buckets") or []:
+        at, steps = bucket
+        if isinstance(at, bool) or not isinstance(at, (int, float)) or isinstance(steps, bool) \
+                or not isinstance(steps, (int, float)):
+            raise ValueError("a steps bucket must be [ms, steps]")
+        if first <= at < last:
+            walked += steps
+    return walked >= goal
+
+
 # What a rule's "from" names: the hub's path, whether it takes a range of days, and the test of
 # one day in its answer (True, False, or None when the hub can't say yet).
 AUTO_SOURCES = {
@@ -1058,6 +1100,7 @@ AUTO_SOURCES = {
     "calendar": ("/api/v1/calendar", True, auto_calendar),
     "money": ("/api/v1/money/transactions", True, auto_spent),
     "inventory": ("/api/v1/inventory", False, auto_stocked),
+    "steps": ("/api/v1/health/steps", True, auto_walked),
 }
 
 
@@ -1144,7 +1187,7 @@ def auto_round(store, rules, fetch, now):
                      "notes": stored["notes"] if stored else "", "mtime": max(since, stored["mtime"] + 1 if stored else since)}
             if stored:
                 entry["baseSeq"] = stored["seq"]
-            if store.apply({"entries": [entry]})["accepted"]["entries"]:
+            if store.apply({"entries": [entry]}, auto=rule["from"])["accepted"]["entries"]:
                 wrote.append(f"{rule.get('from')} {day.isoformat()} {'yes' if met else 'no'}")
     if closed is None or (closing and settled):
         store.set_auto_closed(ended.toordinal())
@@ -1394,6 +1437,8 @@ class Handler(BaseHTTPRequestHandler):
         path, query = self.route()
         if path == "/health":
             return self.send(200, "ok")
+        if path.startswith("/update/"):
+            return self.update_file(path[len("/update/"):])
         if not path.startswith("/api/"):
             return self.static(path)
         user = self.login()
@@ -1457,6 +1502,32 @@ class Handler(BaseHTTPRequestHandler):
         # Emptying the browser's cookie alone left any copy of it signing in for its full 30 days.
         end_session(self.headers.get("Cookie"))
         self.send(200, '{"ok":true}', "application/json", {"Set-Cookie": session_cookie("", 0)})
+
+    def update_file(self, name):
+        """The phone app's releases (app.json and its APK), with the login: a caller without one
+        can't even tell which exist. Streamed as they are; the release swaps files in by rename,
+        so an open file is one whole version."""
+        if not UPDATE_NAME.fullmatch(name):
+            return self.send(404, "not found")
+        if not self.login():
+            return None
+        try:
+            f = open(os.path.join(args.data, "update", name), "rb")
+        except OSError:
+            return self.send(404, "not found")
+        with f:
+            size = os.fstat(f.fileno()).st_size
+            self.send_response(200)
+            for k, v in SECURITY_HEADERS.items():
+                self.send_header(k, v)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Type", UPDATE_TYPES[os.path.splitext(name)[1]])
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            if self.command != "HEAD" and size:
+                self.wfile.flush()
+                self.connection.sendfile(f, 0, size)
+        return None
 
     def static(self, path):
         if path in ("", "/"):

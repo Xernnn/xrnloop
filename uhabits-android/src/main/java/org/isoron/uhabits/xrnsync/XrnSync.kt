@@ -85,10 +85,16 @@ class XrnSync(
 ) : CommandRunner.Listener {
 
     val settings = XrnSyncSettings(context)
+
+    /** Settings → Update: new builds from the same server, with the same login. */
+    val updates = XrnUpdates(context) { if (settings.isConfigured) XrnSyncApi(settings.url, settings.authorization) else null }
     private val appContext = context.applicationContext
     private val snapshotFile = File(context.filesDir, "xrnsync-snapshot.json")
     private val snapshots = KeptSnapshot(snapshotFile)
     private val edits = XrnSyncEdits(File(context.filesDir, "xrnsync-edits.txt"))
+
+    /** The days the server's own rules wrote, which the list marks with a bolt. */
+    val autoMarks = XrnAutoMarks(File(context.filesDir, "xrnsync-auto.json"))
 
     /** Imports under way ([beginImport]): no round runs meanwhile. */
     private val imports = AtomicInteger()
@@ -190,7 +196,7 @@ class XrnSync(
         }
         return try {
             if (feedSeq < 0) feedSeq = Snapshot.load(snapshotFile).seq
-            val page = XrnSyncApi(settings.url, settings.user, settings.password).pull(feedSeq, waitS)
+            val page = XrnSyncApi(settings.url, settings.authorization).pull(feedSeq, waitS)
             pollFailures = 0
             pollHoldUntil = 0
             val news = page.getJSONArray("habits").length() > 0 || page.getJSONArray("entries").length() > 0
@@ -213,14 +219,14 @@ class XrnSync(
      * anything else (no network, server down) backs off from 15 s to 5 minutes.
      */
     private fun pollBackoffMs(e: Exception, failures: Int): Long = when {
-        e is XrnSyncApi.AuthException -> AUTH_RETRY_MS
+        e is XrnSyncApi.AuthException || e is XrnSyncApi.NotForThisException -> AUTH_RETRY_MS
         e is XrnSyncApi.ServerException && e.code == 429 -> LOCKED_OUT_RETRY_MS
         else -> minOf(WATCH_RETRY_MS shl minOf(failures - 1, 5), WATCH_RETRY_MAX_MS)
     }
 
     /** What a failed poll's hold applies to: new settings (a corrected password) end it at once. */
     private fun credentialsKey(): String =
-        "${settings.url}\n${settings.user}\n${settings.password.hashCode()}"
+        "${settings.url}\n${settings.user}\n${settings.authorization.hashCode()}"
 
     /** While one of our screens is open, ticks made in the web app show up here at once. */
     @Synchronized
@@ -311,13 +317,16 @@ class XrnSync(
             Log.w(TAG, "sync failed", e)
             val locked = e is XrnSyncApi.ServerException && e.code == 429
             val message = when {
+                e is XrnSyncApi.AuthException && settings.deviceLogin != null -> "Device login refused"
                 e is XrnSyncApi.AuthException -> "Wrong user name or password"
+                e is XrnSyncApi.NotForThisException -> "Device login isn't for xrnloop"
                 locked -> "Locked out after wrong passwords; the server waits 15 minutes"
                 e is XrnSyncApi.ServerException -> "The server answered ${e.code}"
                 e is IOException -> "Can't reach the server (${e.message})"
                 else -> "Failed: $e"
             }
-            settings.recordAttempt(false, message, needsYou = e is XrnSyncApi.AuthException || locked)
+            val refused = e is XrnSyncApi.AuthException || e is XrnSyncApi.NotForThisException
+            settings.recordAttempt(false, message, needsYou = refused || locked)
             false
         }
     }
@@ -340,7 +349,7 @@ class XrnSync(
     }
 
     private fun sync(): String {
-        val api = XrnSyncApi(settings.url, settings.user, settings.password)
+        val api = XrnSyncApi(settings.url, settings.authorization)
         val started = System.currentTimeMillis()
         val before = readLocal()
         val round = Round(before, agreed(), started)
@@ -377,6 +386,7 @@ class XrnSync(
             }
             return "Sent $sent, received ${round.applied}"
         } finally {
+            autoMarks.save()
             // Even if the round failed: the next one won't see these as new, so it's now or never.
             round.touched.forEach { it.recompute() }
             if (round.touched.isNotEmpty() || round.listChanged) {
@@ -397,7 +407,7 @@ class XrnSync(
      * habit it has that the database lost isn't taken for a deletion either: see [planPush].
      */
     private fun agreed(): Snapshot {
-        val server = "${settings.url}\n${settings.user}"
+        val server = "${settings.url}\n${settings.account}"
         val snap = snapshots.take()
         if (snap.server != null && snap.server != server) {
             Log.w(TAG, "another server or account: sending everything again")
@@ -563,6 +573,7 @@ class XrnSync(
             val stored = habit.originalEntries.get(day)
             val current = EntryData(stored.value, stored.notes)
             if (current != (before.entries[key] ?: EntryData.EMPTY)) continue // changed here meanwhile
+            if (autoMarks.take(key, e, remote.value)) round.listChanged = true
             if (current != remote) {
                 incoming.getOrPut(habit.originalEntries) { mutableListOf() } += Entry(day, remote.value, remote.notes)
                 round.touched += habit

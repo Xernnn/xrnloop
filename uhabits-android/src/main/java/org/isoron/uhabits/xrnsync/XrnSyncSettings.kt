@@ -35,7 +35,24 @@ class XrnSyncSettings(context: Context) {
     val user: String get() = prefs.getString(KEY_USER, "").orEmpty().trim()
     val password: String get() = prefs.getString(KEY_PASSWORD, "").orEmpty()
 
-    val isConfigured: Boolean get() = url.startsWith("http") && user.isNotEmpty() && password.isNotEmpty()
+    /**
+     * A device login (`xrndev_…`, made on the server for this phone, revoked on its own) sent in
+     * place of the password once one is set: a lost phone then costs one login, not the password
+     * every xrn service shares. Null when none is set, or what is set isn't one.
+     */
+    val deviceLogin: String? get() = parseDeviceLogin(prefs.getString(KEY_DEVICE, "").orEmpty())
+
+    val isConfigured: Boolean
+        get() = url.startsWith("http") && (deviceLogin != null || (user.isNotEmpty() && password.isNotEmpty()))
+
+    /** The `Authorization` header every request carries. */
+    val authorization: String get() = authorization(user, password, deviceLogin)
+
+    /**
+     * Who the server knows this phone as, for the snapshot ([XrnSync]): the user, or with only a
+     * device login, its id. Turning a device login on with the user kept is the same account.
+     */
+    val account: String get() = user.ifEmpty { deviceLogin?.split('_')?.getOrNull(1).orEmpty() }
 
     /** The settings screen edits our keys through this, so they land in [FILE]. */
     val dataStore = object : PreferenceDataStore() {
@@ -94,11 +111,26 @@ class XrnSyncSettings(context: Context) {
         const val KEY_URL = "xrnsync_url"
         const val KEY_USER = "xrnsync_user"
         const val KEY_PASSWORD = "xrnsync_password"
+        const val KEY_DEVICE = "xrnsync_device"
         const val KEY_SYNC_NOW = "xrnsync_now"
         private const val KEY_LAST_AT = "last_at"
         private const val KEY_LAST_OK = "last_ok"
         private const val KEY_LAST_MESSAGE = "last_message"
         private const val KEY_FAILURES = "failures"
         private const val KEY_NEEDS_YOU = "needs_you"
+
+        /** The server's form of a device login (`DEVICE_TOKEN` in xrnloop-sync.py). */
+        private val DEVICE_LOGIN = Regex("xrndev_[0-9a-f]{8}_[A-Za-z0-9_-]{43}")
+
+        /** [text] as a device login, trimmed, or null when it isn't one. */
+        fun parseDeviceLogin(text: String): String? = text.trim().takeIf { DEVICE_LOGIN.matches(it) }
+
+        /** A device login when there is one, the password otherwise. */
+        fun authorization(user: String, password: String, deviceLogin: String?): String =
+            if (deviceLogin != null) {
+                "Bearer $deviceLogin"
+            } else {
+                "Basic " + java.util.Base64.getEncoder().encodeToString("$user:$password".toByteArray())
+            }
     }
 }

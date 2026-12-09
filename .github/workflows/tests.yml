@@ -66,6 +66,10 @@ jobs:
           "$py" -m pip install --quiet bcrypt
           "$py" -m unittest server/test_xrnloop_sync.py server/test_deploy.py
 
+      - name: Release script tests
+        if: ${{ !cancelled() }}
+        run: python3 -m unittest discover -s scripts
+
       - uses: actions/setup-node@v7
         if: ${{ !cancelled() }}
         with:
