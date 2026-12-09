@@ -23,6 +23,16 @@ export class FakeNode extends EventTarget {
   select() {}
   click() { this.dispatchEvent(new Event("click")); }
   querySelector() { return null; }
+  get classList() {
+    const node = this;
+    const list = () => String(node.class ?? "").split(" ").filter(Boolean);
+    return {
+      add: (c) => void (node.class = [...new Set([...list(), c])].join(" ")),
+      remove: (c) => void (node.class = list().filter((x) => x !== c).join(" ")),
+      contains: (c) => list().includes(c),
+    };
+  }
+  getBoundingClientRect() { return { left: 0, top: 0, width: 40, height: 40 }; }
 }
 
 globalThis.Node = FakeNode;
@@ -31,6 +41,8 @@ document.createElement = (tag) => new FakeNode(tag);
 document.createElementNS = (_, tag) => new FakeNode(tag);
 document.body = new FakeNode("body");
 document.removeEventListener = () => {};
+document.contains = () => true;
+Object.assign(globalThis.window, { innerWidth: 1280, innerHeight: 800 });
 
 /** The elements built since the last call, as `find(tag, test)` looks them up. */
 export function fresh() {
