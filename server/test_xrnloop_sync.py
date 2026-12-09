@@ -377,21 +377,29 @@ class AutoTest(unittest.TestCase):
     def ms(self, day, hour, minute=0):
         return int(datetime.datetime(2026, 11, day, hour, minute).timestamp() * 1000)
 
-    def test_steps_tick_once_the_habit_days_steps_reach_the_rule(self):
+    def test_steps_tick_once_the_calendar_days_steps_reach_the_rule(self):
         rules = [{"habit": "Walk", "from": "steps", "steps": 8000}]
         self.store.apply({"habits": [{"uuid": "walk", "mtime": 1, "data": {"name": "Walk"}}]})
-        # The hub's hour buckets from each midnight: 02:00 on the 14th is the 13th's habit day,
-        # 02:00 on the 15th still the 14th's.
+        # The hub's hour buckets from each midnight. Steps count the calendar day the habit day is
+        # named for, 00:00 to 24:00, as the hub and the watch show them: 02:00 on the 14th is the
+        # 14th's, 02:00 on the 15th the 15th's, though the habit day starts at 03:00.
         def steps(*buckets):
             return {"/api/v1/health/steps": {"from": "2026-11-14", "to": "2026-11-15", "every": 60, "buckets": list(buckets)}}
-        self.round(rules, steps([self.ms(14, 2), 5000], [self.ms(14, 9), 4000], [self.ms(14, 18), 3999]))
-        self.assertIsNone(self.value("walk", "2026-11-14"), "7,999 steps of the day, the 02:00 ones being the 13th's")
+        self.round(rules, steps([self.ms(14, 9), 4000], [self.ms(14, 18), 3998], [self.ms(15, 2), 5000]),
+                   now=datetime.datetime(2026, 11, 15, 2, 30))
+        self.assertIsNone(self.value("walk", "2026-11-14"), "7,998 steps on the 14th, the 02:00 ones being the 15th's")
         self.assertEqual(["/api/v1/health/steps?from=2026-11-14&to=2026-11-15"], self.asked)
-        wrote, problems = self.round(rules, steps([self.ms(14, 9), 4000], [self.ms(14, 18), 3999], [self.ms(15, 2), 1]),
-                                     now=datetime.datetime(2026, 11, 15, 2, 30))
-        self.assertEqual((["steps 2026-11-14 yes"], []), (wrote, problems))
+        wrote, problems = self.round(rules, steps([self.ms(14, 2), 1], [self.ms(14, 9), 4000], [self.ms(14, 18), 3999]))
+        self.assertEqual((["steps 2026-11-14 yes"], []), (wrote, problems), "8,000 with the 14th's 02:00 step")
         self.assertEqual((YES_MANUAL, "steps"), (self.value("walk", "2026-11-14"), self.store.entry("walk", "2026-11-14").get("auto")))
         self.assertIsNone(self.value("walk", "2026-11-13"))
+
+    def test_steps_count_the_calendar_day_the_hub_shows_not_the_habit_day(self):
+        # The review's case: day start 03:00, 500 steps at 01:00 and 9,600 at 12:00 on the 14th. The
+        # hub shows 10,100 for the 14th, so the habit is ticked; before, the 01:00 ones went to the 13th.
+        self.store.apply({"habits": [{"uuid": "walk", "mtime": 1, "data": {"name": "Walk"}}]})
+        day = {"/api/v1/health/steps": {"buckets": [[self.ms(14, 1), 500], [self.ms(14, 12), 9600]]}}
+        self.assertEqual((["steps 2026-11-14 yes"], []), self.round([{"habit": "walk", "from": "steps"}], day))
 
     def test_steps_count_ten_thousand_unless_the_rule_says(self):
         self.store.apply({"habits": [{"uuid": "walk", "mtime": 1, "data": {"name": "Walk"}}]})

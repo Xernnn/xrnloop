@@ -83,7 +83,8 @@ The same pages at phone width in the dark theme.
   days, Space to tick, + and − to step, Enter for the day's sheet.
 - **Habits that tick themselves.** With a rules file, the server ticks a yes/no habit once a
   personal hub (xrnhub's read-only API) shows the day done: a weighing, hours of calendar events, a
-  transaction entered, something done to the home inventory, or enough steps from the watch. It
+  transaction entered, something done to the home inventory, or enough steps from the watch
+  (the calendar day's, midnight to midnight, as the hub shows them). It
   writes only today, never over a tick or a skip, and a rule can close a missed day as ✗, once, as
   it ends. A day a rule wrote has a small bolt in its cell, on the phone and in the web app, until
   it is changed by hand.

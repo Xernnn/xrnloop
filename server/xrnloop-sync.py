@@ -95,7 +95,9 @@ day), `calendar` (at least `hours` of timed events that day, overlaps counted on
 time that has passed unless the rule adds `"planned": true`), `money` (a
 transaction entered that day, not one a repeating bill made), `inventory` (anything done to an
 item that day) or `steps` (at least `steps` steps that day, 10,000 unless the rule says; the watch's
-or the phone's, whichever counted more, as the hub adds them up). A day is the habit day, from dayStartHour to the next. A tick is an ordinary
+or the phone's, whichever counted more, as the hub adds them up). A day is the habit day, from dayStartHour to the next,
+but `steps` counts the calendar day the habit day is named for, from midnight to midnight, as the
+hub shows it. A tick is an ordinary
 entry (YES_MANUAL), written over "not entered" or "no", never over a tick or a skip, and it is
 never taken back. Only today is written, while it is today: a day left unmet stays as it is,
 and a day that is over is never touched, whatever arrives later. One exception, for a rule that
@@ -1076,12 +1078,16 @@ def auto_stocked(answer, lo, hi, rule, now):
 
 
 def auto_walked(answer, lo, hi, rule, now):
-    """Whether the day's steps reach the rule's "steps" (10,000 unless it says). The hub sums them
-    in buckets from each midnight, an hour each by default, so the day's start hour is a bucket's
-    edge; a bucket counts toward the day it starts in."""
+    """Whether the steps of the calendar day the habit day is named for, 00:00 to 24:00, reach the
+    rule's "steps" (10,000 unless it says). That is the day the hub and the watch show a total for:
+    counted from the habit day's start hour instead, steps walked after midnight but before it went
+    to the day before, and the hub could show 10,100 for a day left unticked at 10,000. The hub
+    sums them in buckets from each midnight, an hour each by default; a bucket counts toward the
+    day it starts in."""
     goal = rule.get("steps", 10000)
     if isinstance(goal, bool) or not isinstance(goal, (int, float)) or goal <= 0:
         raise ValueError("steps must be a number above 0")
+    lo, hi = auto_window(lo.date(), 0)
     walked, first, last = 0, lo.timestamp() * 1000, hi.timestamp() * 1000
     for bucket in answer.get("buckets") or []:
         at, steps = bucket
