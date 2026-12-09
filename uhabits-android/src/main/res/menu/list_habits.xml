@@ -102,6 +102,13 @@
             android:title="@string/night_mode"
             app:showAsAction="never"/>
 
+        <!-- xrnloop: the week review (XRNLOOP.md). -->
+        <item
+            android:id="@+id/actionXrnReview"
+            android:orderInCategory="40"
+            android:title="@string/xrnreview_menu"
+            app:showAsAction="never"/>
+
         <!-- xrnloop: reopen the welcome screen (XRNLOOP.md). -->
         <item
             android:id="@+id/actionXrnWelcome"

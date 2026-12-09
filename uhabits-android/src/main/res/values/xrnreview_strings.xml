@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- xrnloop only (XRNLOOP.md): the week review. English, not sent to Loop's translators. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="xrnreview_menu">Review</string>
+    <string name="xrnreview_title">Review</string>
+    <string name="xrnreview_this_week">This week</string>
+    <string name="xrnreview_last_week">Last week</string>
+    <plurals name="xrnreview_weeks_ago">
+        <item quantity="one">%d week ago</item>
+        <item quantity="other">%d weeks ago</item>
+    </plurals>
+    <string name="xrnreview_week_before">Week before</string>
+    <string name="xrnreview_week_after">Week after</string>
+    <string name="xrnreview_done">Done</string>
+    <!-- The change from the week before: "+5 pts", "−3 pts", "±0 pts". -->
+    <string name="xrnreview_points">%1$s%2$d pts</string>
+    <string name="xrnreview_perfect_days">Perfect days</string>
+    <string name="xrnreview_best">Best</string>
+    <string name="xrnreview_worst">Worst</string>
+    <string name="xrnreview_longest_streak">Longest streak</string>
+    <!-- After a streak's length: "12d". -->
+    <string name="xrnreview_days_short">d</string>
+    <string name="xrnreview_all">All</string>
+    <string name="xrnreview_untitled">Untitled</string>
+    <string name="xrnreview_no_habits">No habits yet</string>
+    <!-- A day's block for TalkBack: "Mon, 9 Nov: Done". -->
+    <string name="xrnreview_day_result">%1$s: %2$s</string>
+    <string name="xrnreview_result_done">Done</string>
+    <string name="xrnreview_result_auto">Done (goal met)</string>
+    <string name="xrnreview_result_skip">Skipped</string>
+    <string name="xrnreview_result_no">Not done</string>
+    <string name="xrnreview_result_missed">Not entered</string>
+</resources>
