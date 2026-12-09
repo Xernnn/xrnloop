@@ -1362,9 +1362,79 @@ function dayGesture(el, habit, date) {
     if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
       e.preventDefault();
       openFlick(el, choices(), true);
+      return;
     }
+    const action = DAY_KEYS[e.key];
+    if (!action || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault(); // Space and Enter would press the button too: a tap
+    e.stopPropagation(); // the keys Enter opens would take the same Enter as their pick
+    dayKey(habit, date, action, el);
   });
 }
+
+// ---- the list from the keyboard ------------------------------------------------------------
+
+/** Keys on a day that has the keyboard: Space ticks, + and − step, Enter opens the sheet. */
+const DAY_KEYS = { " ": "tick", "+": "up", "=": "up", "-": "down", "_": "down", Enter: "sheet" };
+
+/**
+ * A key on a day (DAY_KEYS), as the flick's keys have it: + is up, − is down. A number day steps
+ * by the habit's step; a yes/no day takes ✓ and ✗. Enter opens a number day's sheet, and a yes/no
+ * day's keys, left open for the arrows. Space ticks (tickDay).
+ */
+function dayKey(habit, date, action, el) {
+  const numerical = habit.data.type === L.NUMERICAL;
+  if (action === "tick") return tickDay(habit, date);
+  if (action === "up") return numerical ? stepDay(habit, date, 1) : setDay(habit, date, L.YES_MANUAL);
+  if (action === "down") return numerical ? stepDay(habit, date, -1) : setDay(habit, date, L.NO);
+  if (numerical) return numberSheet(habit, date);
+  openFlick(el, { habit, keys: checkChoices(habit, date) }, true);
+}
+
+/**
+ * Space on a day: a yes/no day does what a click does ("Tap on a day"). A number day gets the
+ * day's target when it's empty or skipped, and goes back to empty from exactly that; any other
+ * amount stays as it is, for + and − or the sheet: a tick never writes over an amount entered.
+ */
+function tickDay(habit, date) {
+  if (habit.data.type !== L.NUMERICAL) return tapDay(habit, date);
+  const value = entriesOf(habit.uuid).get(date)?.value ?? L.UNKNOWN;
+  const target = L.dayTargetEntry(habit);
+  if (target <= 0) return;
+  if (value < 0 || value === L.SKIP) setDay(habit, date, target);
+  else if (value === target) setDay(habit, date, L.UNKNOWN);
+}
+
+/** Moves between days on the list: [habits, days], down and right positive. */
+const LIST_MOVES = {
+  ArrowUp: [-1, 0], k: [-1, 0], ArrowDown: [1, 0], j: [1, 0],
+  ArrowLeft: [0, -1], h: [0, -1], ArrowRight: [0, 1], l: [0, 1],
+};
+
+/** The [habit, day] a move goes to from `at` on a list of `rows` × `cols` days: it stops at the edges. */
+function moveOnList(at, [dr, dc], rows, cols) {
+  return [clamp(at[0] + dr, 0, rows - 1), clamp(at[1] + dc, 0, cols - 1)];
+}
+
+// The arrows, or j k and h l, go between the habits and the days; the first goes to today on the
+// first habit. Only on the list, and not while a sheet, the keys or a menu are open.
+document.addEventListener("keydown", (e) => {
+  const move = LIST_MOVES[e.key];
+  if (!move || flick || sheet || popover || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.target instanceof Element && e.target.closest("input, textarea, select")) return;
+  const rows = [...document.querySelectorAll(".list .habitrow")].map((row) => [...row.querySelectorAll(".cell")]);
+  if (!rows.length || !rows[0].length) return;
+  const cell = e.target instanceof Element ? e.target.closest(".habitrow .cell") : null;
+  const r = cell ? rows.findIndex((cells) => cells.includes(cell)) : -1;
+  let next;
+  if (r >= 0) next = moveOnList([r, rows[r].indexOf(cell)], move, rows.length, rows[0].length);
+  else {
+    const today = `/${L.dayStr(L.todayNum())}`;
+    next = [0, Math.max(0, rows[0].findIndex((c) => c.dataset.key?.endsWith(today)))];
+  }
+  e.preventDefault();
+  rows[next[0]][next[1]]?.focus();
+});
 
 // While the keys are open, a finger moving picks a key instead of scrolling the page.
 document.addEventListener("touchmove", (e) => {
@@ -1473,9 +1543,11 @@ function openSheet(habit, children, { cls = "sheet", label = null } = {}) {
       if (e.target === scrim) closeSheet();
     },
   }, panel);
+  // The day the sheet was opened from gets the keyboard back when it closes.
+  const back = document.activeElement?.dataset?.key;
   document.body.append(scrim);
   if (cls === "panel") panel.querySelector("button")?.focus({ preventScroll: true });
-  sheet = { scrim, panel, onClose: null };
+  sheet = { scrim, panel, onClose: null, back };
   return sheet;
 }
 
@@ -1486,6 +1558,7 @@ function closeSheet() {
   sheet = null;
   closing.scrim.remove();
   closing.onClose?.();
+  if (closing.back) document.querySelector(`[data-key="${CSS.escape(closing.back)}"]`)?.focus({ preventScroll: true });
 }
 
 function sheetHead(habit, date) {
@@ -2489,4 +2562,4 @@ async function boot() {
 boot();
 
 // For web/test, which runs this file under node on stand-ins for a browser.
-export { blocksWeek, checkChoices, dayContent, dayHeads, distinctEvents, formHabit, listHeads, ingest, loginView, numberChoices, numberSheet, prefs, settingsPanel, signIn, state, tapDay, weekReview, weekScore };
+export { blocksWeek, checkChoices, dayCell, dayContent, dayHeads, dayKey, distinctEvents, formHabit, listHeads, ingest, loginView, moveOnList, numberChoices, numberSheet, prefs, settingsPanel, signIn, state, tapDay, weekReview, weekScore };

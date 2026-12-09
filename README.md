@@ -8,7 +8,7 @@ sync with a small server of your own, a web app for ticking and reviewing habits
 link to xrnrule, an app blocker whose blocks unlock when habits are done. It installs next to the
 store Loop as its own app (`com.xern.xrnloop`) and never talks to Loop's author or any third-party
 service. The phone app is Kotlin on Android Views, as Loop is, for Android 9 and later; the server
-is one Python file; the web app is plain JavaScript with no build step. Version 2.5.0.
+is one Python file; the web app is plain JavaScript with no build step. Version 2.6.0.
 
 Like Loop, it is free software under the GNU General Public License, version 3 or later. It is not
 Loop, and Loop's authors neither make nor endorse it.
@@ -50,9 +50,9 @@ best streaks and how often by weekday.
 
 ![The weekly review](docs/screenshots/review.png)
 
-The weekly review (web only): the share of habit-days done against the week before, perfect days,
-best and worst habit, each habit's week as blocks, and, under xrnrule's tile, what its blocks did
-that week on the phone and the laptop.
+The weekly review: the share of habit-days done against the week before, perfect days, best and
+worst habit, each habit's week as blocks, and, under xrnrule's tile, what its blocks did that week
+on the phone and the laptop. The phone has it too, from the list's menu, without xrnrule's part.
 
 | | |
 |---|---|
@@ -78,7 +78,9 @@ The same pages at phone width in the dark theme.
   glyphs, colours, locks and day gestures, with as many days as the window holds. Habits can be
   added, edited, archived and deleted there; reminders and the order of the list stay the phone's.
   It signs in once and then carries an HttpOnly cookie, and a write that can't go out waits in the
-  browser and is retried every 10 s. It also has a **weekly review**, which the phone doesn't.
+  browser and is retried every 10 s. It also has a **weekly review** (on the phone too, from the
+  list's menu), and the list works from the keyboard: the arrows or j k h l between habits and
+  days, Space to tick, + and − to step, Enter for the day's sheet.
 - **Habits that tick themselves.** With a rules file, the server ticks a yes/no habit once a
   personal hub (xrnhub's read-only API) shows the day done: a weighing, hours of calendar events, a
   transaction entered, something done to the home inventory, or enough steps from the watch. It
