@@ -226,6 +226,8 @@ button.unlock:hover { opacity: 0.7; }
 }
 .cell:hover, .cell.pressed { background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
 .cell:focus-visible { outline: 2px solid var(--c); outline-offset: -2px; }
+/* A day the arrows moved to comes clear of the sticky bar and day heads. */
+.habitrow .cell { scroll-margin: 132px 0 16px; }
 .cell svg path { fill: currentColor; }
 .cell.yes, .cell.auto, .cell.skip { color: var(--c); }
 .cell.no { color: var(--muted); }
