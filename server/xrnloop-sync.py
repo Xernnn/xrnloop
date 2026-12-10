@@ -88,14 +88,16 @@ two minutes whether a habit's day already shows what the habit stands for, and t
                {"habit": "Plan the day", "from": "calendar", "hours": 8},
                {"habit": "Log spending", "from": "money"},
                {"habit": "Pantry", "from": "inventory"},
-               {"habit": "Walk", "from": "steps", "steps": 8000}]}
+               {"habit": "Walk", "from": "steps", "steps": 8000},
+               {"habit": "Cards", "from": "cards"}]}
 
 `habit` is a yes/no habit's name or uuid. `from` is what ticks it: `weight` (a weighing that
 day), `calendar` (at least `hours` of timed events that day, overlaps counted once, and only the
 time that has passed unless the rule adds `"planned": true`), `money` (a
 transaction entered that day, not one a repeating bill made), `inventory` (anything done to an
-item that day) or `steps` (at least `steps` steps that day, 10,000 unless the rule says; the watch's
-or the phone's, whichever counted more, as the hub adds them up). A day is the habit day, from dayStartHour to the next,
+item that day), `steps` (at least `steps` steps that day, 10,000 unless the rule says; the watch's
+or the phone's, whichever counted more, as the hub adds them up) or `cards` (the day's flashcards done in
+xrncards: at least `min` answered, 1 unless the rule says, and none left in the decks that count). A day is the habit day, from dayStartHour to the next,
 but `steps` counts the calendar day the habit day is named for, from midnight to midnight, as the
 hub shows it. A tick is an ordinary
 entry (YES_MANUAL), written over "not entered" or "no", never over a tick or a skip, and it is
@@ -1099,6 +1101,17 @@ def auto_walked(answer, lo, hi, rule, now):
     return walked >= goal
 
 
+def auto_carded(answer, lo, hi, rule, now):
+    """Whether the day's cards are done: something answered and nothing left, over the decks that count,
+    as xrncards decides it. "min" (1 unless the rule says) is the fewest answers that make a day. Its line
+    for the habit day's own date is the one: both start at 03:00 unless one was changed."""
+    least = rule.get("min", 1)
+    if isinstance(least, bool) or not isinstance(least, int) or least < 1:
+        raise ValueError("min must be a whole number above 0")
+    return any(d.get("done") is True and d.get("answered", 0) >= least
+               for d in answer.get("days") or [] if d.get("day") == lo.date().isoformat())
+
+
 # What a rule's "from" names: the hub's path, whether it takes a range of days, and the test of
 # one day in its answer (True, False, or None when the hub can't say yet).
 AUTO_SOURCES = {
@@ -1107,6 +1120,7 @@ AUTO_SOURCES = {
     "money": ("/api/v1/money/transactions", True, auto_spent),
     "inventory": ("/api/v1/inventory", False, auto_stocked),
     "steps": ("/api/v1/health/steps", True, auto_walked),
+    "cards": ("/api/v1/cards/days", True, auto_carded),
 }
 
 
