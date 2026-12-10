@@ -409,6 +409,35 @@ class AutoTest(unittest.TestCase):
         self.round([{"habit": "walk", "from": "steps"}], {"/api/v1/health/steps": {"buckets": [[self.ms(14, 9), 9999], [self.ms(14, 10), 1]]}})
         self.assertEqual(YES_MANUAL, self.value("walk", "2026-11-14"))
 
+    def test_cards_tick_once_the_days_cards_are_done(self):
+        self.store.apply({"habits": [{"uuid": "cards", "mtime": 1, "data": {"name": "Cards"}}]})
+        rules = [{"habit": "Cards", "from": "cards"}]
+
+        def days(**today):
+            return {"/api/v1/cards/days": {"days": [{"day": "2026-11-13", "answered": 40, "done": True},
+                                                    {"day": "2026-11-14", "answered": 12, "done": False, **today}]}}
+        self.round(rules, days())
+        self.assertIsNone(self.value("cards", "2026-11-14"), "some are left")
+        self.assertEqual(["/api/v1/cards/days?from=2026-11-14&to=2026-11-15"], self.asked)
+        self.round([{"habit": "Cards", "from": "cards", "min": 13}], days(done=True))
+        self.assertIsNone(self.value("cards", "2026-11-14"), "12 answered, and the rule wants 13")
+        self.assertEqual((["cards 2026-11-14 yes"], []), self.round(rules, days(done=True)))
+        self.assertEqual("cards", self.store.entry("cards", "2026-11-14").get("auto"))
+        self.assertIsNone(self.value("cards", "2026-11-13"), "a day that is over is never written")
+
+    def test_cards_after_midnight_are_the_day_befores_until_it_ends(self):
+        self.store.apply({"habits": [{"uuid": "cards", "mtime": 1, "data": {"name": "Cards"}}]})
+        late = {"/api/v1/cards/days": {"days": [{"day": "2026-11-14", "answered": 3, "done": True}]}}
+        self.round([{"habit": "Cards", "from": "cards"}], late, now=datetime.datetime(2026, 11, 15, 1, 40))
+        self.assertEqual((YES_MANUAL, None), (self.value("cards", "2026-11-14"), self.value("cards", "2026-11-15")))
+
+    def test_cards_from_a_wrong_rule_write_nothing(self):
+        self.store.apply({"habits": [{"uuid": "cards", "mtime": 1, "data": {"name": "Cards"}}]})
+        done = {"/api/v1/cards/days": {"days": [{"day": "2026-11-14", "answered": 9, "done": True}]}}
+        for least in (0, -1, "5", 1.5, True):
+            self.assertEqual(([], ["cards: min must be a whole number above 0"]), self.round([{"habit": "Cards", "from": "cards", "min": least}], done))
+        self.assertEqual(([], []), self.round([{"habit": "Cards", "from": "cards"}], {"/api/v1/cards/days": {"days": []}}))
+
     def test_steps_from_a_wrong_rule_or_answer_write_nothing(self):
         self.store.apply({"habits": [{"uuid": "walk", "mtime": 1, "data": {"name": "Walk"}}]})
         lots = {"/api/v1/health/steps": {"buckets": [[self.ms(14, 9), 50000]]}}
