@@ -90,6 +90,18 @@
                 android:value="org.isoron.uhabits.activities.habits.list.ListHabitsActivity" />
         </activity>
 
+        <!-- xrnloop: xrnloop://habit/<uuid> opens a habit's page (XRNLOOP.md). Not BROWSABLE: web pages have no use for it. -->
+        <activity
+            android:name=".xrnopen.HabitLinkActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="xrnloop" />
+            </intent-filter>
+        </activity>
+
         <!-- xrnloop: the week review (XRNLOOP.md). -->
         <activity
             android:name=".xrnreview.WeekReviewActivity"
