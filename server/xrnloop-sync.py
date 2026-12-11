@@ -88,14 +88,16 @@ two minutes whether a habit's day already shows what the habit stands for, and t
                {"habit": "Plan the day", "from": "calendar", "hours": 8},
                {"habit": "Log spending", "from": "money"},
                {"habit": "Pantry", "from": "inventory"},
-               {"habit": "Walk", "from": "steps", "steps": 8000}]}
+               {"habit": "Walk", "from": "steps", "steps": 8000},
+               {"habit": "Cards", "from": "cards"}]}
 
 `habit` is a yes/no habit's name or uuid. `from` is what ticks it: `weight` (a weighing that
 day), `calendar` (at least `hours` of timed events that day, overlaps counted once, and only the
 time that has passed unless the rule adds `"planned": true`), `money` (a
 transaction entered that day, not one a repeating bill made), `inventory` (anything done to an
-item that day) or `steps` (at least `steps` steps that day, 10,000 unless the rule says; the watch's
-or the phone's, whichever counted more, as the hub adds them up). A day is the habit day, from dayStartHour to the next,
+item that day), `steps` (at least `steps` steps that day, 10,000 unless the rule says; the watch's
+or the phone's, whichever counted more, as the hub adds them up) or `cards` (the day's flashcards done in
+xrncards: none left in the decks that count, also when none was due). A day is the habit day, from dayStartHour to the next,
 but `steps` counts the calendar day the habit day is named for, from midnight to midnight, as the
 hub shows it. A tick is an ordinary
 entry (YES_MANUAL), written over "not entered" or "no", never over a tick or a skip, and it is
@@ -159,6 +161,8 @@ UPDATE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(?:json|apk)")
 UPDATE_TYPES = {".json": "application/json; charset=utf-8", ".apk": "application/vnd.android.package-archive"}
 
 AUTO_EVERY_S = 120  # how often the habits that tick themselves are looked at
+AUTO_SOON_S = 15  # and those of AUTO_SOON, until they are ticked
+AUTO_SOON = ("cards",)  # finished on purpose, with someone waiting for what the tick opens; cheap to ask
 AUTO_TIMEOUT_S = 20
 
 args = None
@@ -1099,6 +1103,15 @@ def auto_walked(answer, lo, hi, rule, now):
     return walked >= goal
 
 
+def auto_carded(answer, lo, hi, rule, now):
+    """Whether no cards are left of the day, over the decks that count: answered, or none was due. Without
+    the second a day with nothing due would never be ticked, and whatever waits for the habit (xrnrule's
+    blocks) would stay shut all day. Having no cards at all says nothing. The line for the habit day's own
+    date is the one: both kinds of day start at 03:00 unless one was changed."""
+    return bool(answer.get("cards")) and any(d["dueLeft"] == 0 and d["newLeft"] == 0 for d in answer.get("days") or []
+                                             if d.get("day") == lo.date().isoformat())
+
+
 # What a rule's "from" names: the hub's path, whether it takes a range of days, and the test of
 # one day in its answer (True, False, or None when the hub can't say yet).
 AUTO_SOURCES = {
@@ -1107,6 +1120,7 @@ AUTO_SOURCES = {
     "money": ("/api/v1/money/transactions", True, auto_spent),
     "inventory": ("/api/v1/inventory", False, auto_stocked),
     "steps": ("/api/v1/health/steps", True, auto_walked),
+    "cards": ("/api/v1/cards/days", True, auto_carded),
 }
 
 
@@ -1125,7 +1139,7 @@ def auto_habit(habits, wanted):
     return named[0] if named else None
 
 
-def auto_round(store, rules, fetch, now):
+def auto_round(store, rules, fetch, now, closes=True):
     """One look at every rule: ticks today where it already shows what its habit stands for.
 
     [fetch] gets a hub path (with its query) as parsed JSON; [now] is this machine's time. Only
@@ -1142,6 +1156,8 @@ def auto_round(store, rules, fetch, now):
     this wasn't running (but for the latest), are not closed. A closing the hub couldn't answer
     is tried again on the next round.
 
+    A round of only some of the rules must not close a day for the others: it says closes=False.
+
     A source is asked once per day looked at, and only when a rule still has that day to settle.
     A write names the version it read (baseSeq), so a change that came in between wins. Returns
     what it wrote, and the problems it met, as text lines."""
@@ -1149,7 +1165,7 @@ def auto_round(store, rules, fetch, now):
     today = (now - timedelta(hours=start_hour)).date()
     ended = today - timedelta(days=1)
     closed = store.auto_closed()
-    closing = closed is not None and closed < ended.toordinal()
+    closing = closes and closed is not None and closed < ended.toordinal()
     habits = store.habits()
     answers, wrote, problems, settled = {}, [], [], True
     for rule in rules:
@@ -1195,7 +1211,7 @@ def auto_round(store, rules, fetch, now):
                 entry["baseSeq"] = stored["seq"]
             if store.apply({"entries": [entry]}, auto=rule["from"])["accepted"]["entries"]:
                 wrote.append(f"{rule.get('from')} {day.isoformat()} {'yes' if met else 'no'}")
-    if closed is None or (closing and settled):
+    if closes and (closed is None or (closing and settled)):
         store.set_auto_closed(ended.toordinal())
     return wrote, problems
 
@@ -1250,7 +1266,24 @@ def auto_loop(path):
         if trouble != said:
             sys.stderr.write(f"auto: {trouble}\n" if trouble else "auto: fine again\n" if said else "")
             said = trouble
-        time.sleep(AUTO_EVERY_S)
+        until = time.monotonic() + AUTO_EVERY_S
+        while (left := until - time.monotonic()) > 0:
+            time.sleep(min(left, AUTO_SOON_S))
+            if until - time.monotonic() > 1:
+                auto_soon(path)
+
+
+def auto_soon(path):
+    """A round between the full ones, of the rules someone is waiting on. A problem is left for the next full one to say."""
+    try:
+        config = auto_config(path)
+        rules = [r for r in config["rules"] if r.get("from") in AUTO_SOON] if config else []
+        if not rules or not os.path.exists(os.path.join(args.data, "users", config["user"], "loop.sqlite")):
+            return
+        for line in auto_round(store_for(config["user"]), rules, auto_fetch(config), datetime.now(), closes=False)[0]:
+            sys.stderr.write(f"auto: {line}\n")
+    except Exception:  # nothing here may end the thread
+        pass
 
 
 # ---- HTTP ----------------------------------------------------------------------------------
