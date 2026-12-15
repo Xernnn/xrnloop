@@ -97,7 +97,7 @@ time that has passed unless the rule adds `"planned": true`), `money` (a
 transaction entered that day, not one a repeating bill made), `inventory` (anything done to an
 item that day), `steps` (at least `steps` steps that day, 10,000 unless the rule says; the watch's
 or the phone's, whichever counted more, as the hub adds them up) or `cards` (the day's flashcards done in
-xrncards: none left in the decks that count, also when none was due). A day is the habit day, from dayStartHour to the next,
+xrnlrn: none left in the decks that count, also when none was due). A day is the habit day, from dayStartHour to the next,
 but `steps` counts the calendar day the habit day is named for, from midnight to midnight, as the
 hub shows it. A tick is an ordinary
 entry (YES_MANUAL), written over "not entered" or "no", never over a tick or a skip, and it is
