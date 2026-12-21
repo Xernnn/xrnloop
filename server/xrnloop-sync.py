@@ -88,22 +88,29 @@ two minutes whether a habit's day already shows what the habit stands for, and t
                {"habit": "Plan the day", "from": "calendar", "hours": 8},
                {"habit": "Log spending", "from": "money"},
                {"habit": "Pantry", "from": "inventory"},
-               {"habit": "Walk", "from": "steps", "steps": 8000}]}
+               {"habit": "Walk", "from": "steps", "steps": 8000},
+               {"habit": "Cards", "from": "cards"}]}
 
-`habit` is a yes/no habit's name or uuid. `from` is what ticks it: `weight` (a weighing that
-day), `calendar` (at least `hours` of timed events that day, overlaps counted once, and only the
-time that has passed unless the rule adds `"planned": true`), `money` (a
+`habit` is a habit's name or uuid. For a yes/no habit, `from` is what ticks it: `weight` (a
+weighing that day), `calendar` (at least `hours` of timed events that day, overlaps counted once,
+and only the time that has passed unless the rule adds `"planned": true`), `money` (a
 transaction entered that day, not one a repeating bill made), `inventory` (anything done to an
-item that day) or `steps` (at least `steps` steps that day, 10,000 unless the rule says; the watch's
-or the phone's, whichever counted more, as the hub adds them up). A day is the habit day, from dayStartHour to the next,
-but `steps` counts the calendar day the habit day is named for, from midnight to midnight, as the
-hub shows it. A tick is an ordinary
-entry (YES_MANUAL), written over "not entered" or "no", never over a tick or a skip, and it is
-never taken back. Only today is written, while it is today: a day left unmet stays as it is,
-and a day that is over is never touched, whatever arrives later. One exception, for a rule that
-says `"missed": "no"`: as its day ends, a day with nothing entered is settled once, "no" if it
-was missed (a tick if it was done in the day's last minutes), and never looked at again, so
-whatever you make of that day afterwards stays. See auto_round.
+item that day), `steps` (at least `steps` steps that day, 10,000 unless the rule says; the watch's
+or the phone's, whichever counted more, as the hub adds them up) or `cards` (the day's flashcards
+done in xrnlrn: none left in the decks that count, also when none was due). A day is the habit
+day, from dayStartHour to the next, but `steps` counts the calendar day the habit day is named
+for, from midnight to midnight, as the hub shows it. A tick is an ordinary entry (YES_MANUAL),
+written over "not entered" or "no", never over a tick or a skip, and it is never taken back. Only
+today is written, while it is today: a day left unmet stays as it is, and a day that is over is
+never touched, whatever arrives later. One exception, for a rule that says `"missed": "no"`: as
+its day ends, a day with nothing entered is settled once, "no" if it was missed (a tick if it was
+done in the day's last minutes), and never looked at again, so whatever you make of that day
+afterwards stays.
+
+For a number habit (type NUMERICAL), `from` of `steps` or `cards` fills today's amount (×1000, as
+Loop stores it) from the same hub paths: the day's steps, or cards answered that day. Only today
+is written. An entry that exists without `auto` (a hand entry, any value) is left alone forever;
+an entry this rule wrote earlier is raised to the new amount but never lowered. See auto_round.
 
     python3 xrnloop-sync.py --data ~/xrnloop-sync/data --users ~/.config/xrn-sync/users \
         --web ~/xrnloop-sync/web
@@ -151,6 +158,7 @@ SESSION_COOKIE = "xrn_session"
 SESSION_S = 30 * 86400
 
 YES_NO = 0
+NUMERICAL = 1  # an amount habit; its entry's value is the amount ×1000
 AT_LEAST = 0
 UNKNOWN, NO, YES_AUTO, YES_MANUAL, SKIP = -1, 0, 1, 2, 3  # an entry's value, as Loop has them
 
@@ -159,6 +167,8 @@ UPDATE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(?:json|apk)")
 UPDATE_TYPES = {".json": "application/json; charset=utf-8", ".apk": "application/vnd.android.package-archive"}
 
 AUTO_EVERY_S = 120  # how often the habits that tick themselves are looked at
+AUTO_SOON_S = 15  # and those of AUTO_SOON, until they are ticked
+AUTO_SOON = ("cards",)  # finished on purpose, with someone waiting for what the tick opens; cheap to ask
 AUTO_TIMEOUT_S = 20
 
 args = None
@@ -1077,16 +1087,12 @@ def auto_stocked(answer, lo, hi, rule, now):
                for m in (auto_moment(h.get("date")) for h in item.get("history") or []) if m)
 
 
-def auto_walked(answer, lo, hi, rule, now):
-    """Whether the steps of the calendar day the habit day is named for, 00:00 to 24:00, reach the
-    rule's "steps" (10,000 unless it says). That is the day the hub and the watch show a total for:
-    counted from the habit day's start hour instead, steps walked after midnight but before it went
-    to the day before, and the hub could show 10,100 for a day left unticked at 10,000. The hub
-    sums them in buckets from each midnight, an hour each by default; a bucket counts toward the
-    day it starts in."""
-    goal = rule.get("steps", 10000)
-    if isinstance(goal, bool) or not isinstance(goal, (int, float)) or goal <= 0:
-        raise ValueError("steps must be a number above 0")
+def auto_steps(answer, lo, hi, rule, now):
+    """The steps of the calendar day the habit day is named for, 00:00 to 24:00. That is the day the
+    hub and the watch show a total for: counted from the habit day's start hour instead, steps walked
+    after midnight but before it went to the day before, and the hub could show 10,100 for a day left
+    unticked at 10,000. The hub sums them in buckets from each midnight, an hour each by default; a
+    bucket counts toward the day it starts in."""
     lo, hi = auto_window(lo.date(), 0)
     walked, first, last = 0, lo.timestamp() * 1000, hi.timestamp() * 1000
     for bucket in answer.get("buckets") or []:
@@ -1096,7 +1102,36 @@ def auto_walked(answer, lo, hi, rule, now):
             raise ValueError("a steps bucket must be [ms, steps]")
         if first <= at < last:
             walked += steps
-    return walked >= goal
+    return int(walked)
+
+
+def auto_walked(answer, lo, hi, rule, now):
+    """Whether the day's steps reach the rule's "steps" (10,000 unless it says)."""
+    goal = rule.get("steps", 10000)
+    if isinstance(goal, bool) or not isinstance(goal, (int, float)) or goal <= 0:
+        raise ValueError("steps must be a number above 0")
+    return auto_steps(answer, lo, hi, rule, now) >= goal
+
+
+def auto_cards_answered(answer, lo, hi, rule, now):
+    """Cards answered that habit day, or None when the hub has no line for it."""
+    day = lo.date().isoformat()
+    for d in answer.get("days") or []:
+        if d.get("day") == day:
+            n = d.get("answered", 0)
+            if isinstance(n, bool) or not isinstance(n, (int, float)) or n < 0:
+                raise ValueError("answered must be a number ≥ 0")
+            return int(n)
+    return None
+
+
+def auto_carded(answer, lo, hi, rule, now):
+    """Whether no cards are left of the day, over the decks that count: answered, or none was due. Without
+    the second a day with nothing due would never be ticked, and whatever waits for the habit (xrnrule's
+    blocks) would stay shut all day. Having no cards at all says nothing. The line for the habit day's own
+    date is the one: both kinds of day start at 03:00 unless one was changed."""
+    return bool(answer.get("cards")) and any(d["dueLeft"] == 0 and d["newLeft"] == 0 for d in answer.get("days") or []
+                                             if d.get("day") == lo.date().isoformat())
 
 
 # What a rule's "from" names: the hub's path, whether it takes a range of days, and the test of
@@ -1107,6 +1142,24 @@ AUTO_SOURCES = {
     "money": ("/api/v1/money/transactions", True, auto_spent),
     "inventory": ("/api/v1/inventory", False, auto_stocked),
     "steps": ("/api/v1/health/steps", True, auto_walked),
+    "cards": ("/api/v1/cards/days", True, auto_carded),
+}
+
+def auto_steps_amount(answer, lo, hi, rule, now):
+    """The day's steps ×1000, as a numerical habit stores them."""
+    return auto_steps(answer, lo, hi, rule, now) * 1000
+
+
+def auto_cards_amount(answer, lo, hi, rule, now):
+    """Cards answered that day ×1000, or None when the hub has no line for it."""
+    n = auto_cards_answered(answer, lo, hi, rule, now)
+    return None if n is None else n * 1000
+
+
+# Amount habits (NUMERICAL): the same hub paths, returning the day's figure ×1000 (as Loop stores it).
+AUTO_AMOUNTS = {
+    "steps": ("/api/v1/health/steps", True, auto_steps_amount),
+    "cards": ("/api/v1/cards/days", True, auto_cards_amount),
 }
 
 
@@ -1115,18 +1168,20 @@ def auto_name(text):
     return str(text).replace("\ufe0f", "").replace("\ufe0e", "").strip()
 
 
-def auto_habit(habits, wanted):
-    """The uuid of the yes/no habit a rule names (by uuid, or by name: one in use before an archived one)."""
+def auto_habit(habits, wanted, kind=YES_NO):
+    """The uuid of the habit a rule names (by uuid, or by name: one in use before an archived one).
+    [kind] is YES_NO or NUMERICAL."""
     if wanted in habits:
-        return wanted if habits[wanted].get("type", YES_NO) == YES_NO else None
+        return wanted if habits[wanted].get("type", YES_NO) == kind else None
     named = [u for u, data in habits.items()
-             if auto_name(data.get("name", "")) == auto_name(wanted) and data.get("type", YES_NO) == YES_NO]
+             if auto_name(data.get("name", "")) == auto_name(wanted) and data.get("type", YES_NO) == kind]
     named.sort(key=lambda u: (bool(habits[u].get("archived")), habits[u].get("position", 0), u))
     return named[0] if named else None
 
 
-def auto_round(store, rules, fetch, now):
-    """One look at every rule: ticks today where it already shows what its habit stands for.
+def auto_round(store, rules, fetch, now, closes=True):
+    """One look at every rule: ticks today where it already shows what its habit stands for, and
+    fills number habits (steps, cards) with today's amount.
 
     [fetch] gets a hub path (with its query) as parsed JSON; [now] is this machine's time. Only
     the habit day [now] is in is written, while it lasts: a tick or a skip is left alone, and a
@@ -1134,13 +1189,21 @@ def auto_round(store, rules, fetch, now):
     the hub knows of it since: the first version went back three days, and on its first half hour
     turned four days marked "no" by hand into ticks.
 
+    A number habit (NUMERICAL) named by a rule whose "from" is "steps" or "cards" gets today's
+    amount (×1000, as Loop stores it), marked `auto` with that from. Only today is written. An
+    entry for today that exists without `auto` (a hand entry, any value) is left alone forever; an
+    entry this rule wrote earlier is raised to the new amount but never lowered. A client's later
+    write clears `auto`, as for any other entry.
+
     The one write to a finished day is its closing, for rules that say "missed": "no". The first
     round of a new day settles the day that just ended, where nothing was entered: "no", or a
     tick if it was done after the last round saw it. It happens once: the store remembers the
     last day closed, so a day cleared or changed by hand afterwards is never settled again, and
     a late arrival changes nothing. Days before the first round here, and days that ended while
     this wasn't running (but for the latest), are not closed. A closing the hub couldn't answer
-    is tried again on the next round.
+    is tried again on the next round. Number habits are never closed this way.
+
+    A round of only some of the rules must not close a day for the others: it says closes=False.
 
     A source is asked once per day looked at, and only when a rule still has that day to settle.
     A write names the version it read (baseSeq), so a change that came in between wins. Returns
@@ -1149,53 +1212,93 @@ def auto_round(store, rules, fetch, now):
     today = (now - timedelta(hours=start_hour)).date()
     ended = today - timedelta(days=1)
     closed = store.auto_closed()
-    closing = closed is not None and closed < ended.toordinal()
+    closing = closes and closed is not None and closed < ended.toordinal()
     habits = store.habits()
     answers, wrote, problems, settled = {}, [], [], True
+
+    def hub(path, ranged, day):
+        asked = path + (f"?from={day.isoformat()}&to={(day + timedelta(days=1)).isoformat()}" if ranged else "")
+        if asked not in answers:
+            try:
+                answers[asked] = fetch(asked)
+            except Exception as e:  # the hub is down or refuses: nothing is known
+                answers[asked] = None
+                problems.append(f"{rule.get('from')}: {e}")
+        return asked
+
+    def write_entry(uuid, day, new, stored, auto):
+        since = int(auto_window(day, start_hour)[0].timestamp() * 1000)
+        entry = {"habit": uuid, "date": day.isoformat(), "value": new,
+                 "notes": stored["notes"] if stored else "", "mtime": max(since, stored["mtime"] + 1 if stored else since)}
+        if stored:
+            entry["baseSeq"] = stored["seq"]
+        return store.apply({"entries": [entry]}, auto=auto)["accepted"]["entries"]
+
     for rule in rules:
-        source = AUTO_SOURCES.get(rule.get("from"))
-        uuid = auto_habit(habits, str(rule.get("habit", "")))
-        if source is None or uuid is None:
-            problems.append(f"no {'source' if source is None else 'yes/no habit'} for rule {rules.index(rule) + 1}")
-            continue
-        path, ranged, test = source
-        for day in [today] + ([ended] if closing and rule.get("missed") == "no" else []):
-            over = day != today
-            stored = store.entry(uuid, day.isoformat())
-            value = stored["value"] if stored else UNKNOWN
-            if value in (YES_AUTO, YES_MANUAL, SKIP) or (over and value != UNKNOWN):
+        wanted = str(rule.get("habit", ""))
+        yes_uuid = auto_habit(habits, wanted, YES_NO)
+        num_uuid = auto_habit(habits, wanted, NUMERICAL)
+        if yes_uuid is not None:
+            source = AUTO_SOURCES.get(rule.get("from"))
+            if source is None:
+                problems.append(f"no source for rule {rules.index(rule) + 1}")
                 continue
-            asked = path + (f"?from={day.isoformat()}&to={(day + timedelta(days=1)).isoformat()}" if ranged else "")
-            if asked not in answers:
-                try:
-                    answers[asked] = fetch(asked)
-                except Exception as e:  # the hub is down or refuses: nothing is known
-                    answers[asked] = None
-                    problems.append(f"{rule.get('from')}: {e}")
-            met = None
+            path, ranged, test = source
+            for day in [today] + ([ended] if closing and rule.get("missed") == "no" else []):
+                over = day != today
+                stored = store.entry(yes_uuid, day.isoformat())
+                value = stored["value"] if stored else UNKNOWN
+                if value in (YES_AUTO, YES_MANUAL, SKIP) or (over and value != UNKNOWN):
+                    continue
+                asked = hub(path, ranged, day)
+                met = None
+                if isinstance(answers[asked], dict):
+                    try:
+                        met = test(answers[asked], *auto_window(day, start_hour), rule, now.astimezone())
+                    except (ValueError, TypeError, AttributeError) as e:
+                        problems.append(f"{rule.get('from')}: {e}")
+                if met is None:
+                    settled = settled and not over
+                    continue
+                if not met and not over:
+                    continue
+                new = YES_MANUAL if met else NO
+                # Stamped at the start of the habit day (or just past what is stored), not now: a
+                # hand entry for the day made on a device that was offline arrives later with an
+                # earlier mtime, and it must still win, as "never over a tick or a skip" says.
+                if write_entry(yes_uuid, day, new, stored, rule["from"]):
+                    wrote.append(f"{rule.get('from')} {day.isoformat()} {'yes' if met else 'no'}")
+            continue
+
+        amount_source = AUTO_AMOUNTS.get(rule.get("from"))
+        if num_uuid is not None and amount_source is not None:
+            path, ranged, amount_of = amount_source
+            day = today  # number habits: today only, never a finished day
+            stored = store.entry(num_uuid, day.isoformat())
+            # A hand entry (any value, including 0 or skip) has no auto: leave it alone forever.
+            if stored and not stored.get("auto"):
+                continue
+            # Another rule's auto mark: leave it; only this from may raise its own.
+            if stored and stored.get("auto") not in (None, "", rule["from"]):
+                continue
+            asked = hub(path, ranged, day)
+            amount = None
             if isinstance(answers[asked], dict):
                 try:
-                    met = test(answers[asked], *auto_window(day, start_hour), rule, now.astimezone())
+                    amount = amount_of(answers[asked], *auto_window(day, start_hour), rule, now.astimezone())
                 except (ValueError, TypeError, AttributeError) as e:
                     problems.append(f"{rule.get('from')}: {e}")
-            if met is None:
-                settled = settled and not over
+            if amount is None:
                 continue
-            if not met and not over:
+            # Raise only: never lower what this rule already wrote.
+            if stored and stored["value"] >= amount:
                 continue
-            new = YES_MANUAL if met else NO
-            # Stamped at the start of the habit day (or just past what is stored), not now: a
-            # hand entry for the day made on a device that was offline arrives later with an
-            # earlier mtime, and it must still win, as "never over a tick or a skip" says.
-            # baseSeq keeps this write from beating what the server already has.
-            since = int(auto_window(day, start_hour)[0].timestamp() * 1000)
-            entry = {"habit": uuid, "date": day.isoformat(), "value": new,
-                     "notes": stored["notes"] if stored else "", "mtime": max(since, stored["mtime"] + 1 if stored else since)}
-            if stored:
-                entry["baseSeq"] = stored["seq"]
-            if store.apply({"entries": [entry]}, auto=rule["from"])["accepted"]["entries"]:
-                wrote.append(f"{rule.get('from')} {day.isoformat()} {'yes' if met else 'no'}")
-    if closed is None or (closing and settled):
+            if write_entry(num_uuid, day, amount, stored, rule["from"]):
+                wrote.append(f"{rule.get('from')} {day.isoformat()} {amount}")
+            continue
+
+        problems.append(f"no {'source' if AUTO_SOURCES.get(rule.get('from')) is None and AUTO_AMOUNTS.get(rule.get('from')) is None else 'habit'} for rule {rules.index(rule) + 1}")
+    if closes and (closed is None or (closing and settled)):
         store.set_auto_closed(ended.toordinal())
     return wrote, problems
 
@@ -1250,7 +1353,24 @@ def auto_loop(path):
         if trouble != said:
             sys.stderr.write(f"auto: {trouble}\n" if trouble else "auto: fine again\n" if said else "")
             said = trouble
-        time.sleep(AUTO_EVERY_S)
+        until = time.monotonic() + AUTO_EVERY_S
+        while (left := until - time.monotonic()) > 0:
+            time.sleep(min(left, AUTO_SOON_S))
+            if until - time.monotonic() > 1:
+                auto_soon(path)
+
+
+def auto_soon(path):
+    """A round between the full ones, of the rules someone is waiting on. A problem is left for the next full one to say."""
+    try:
+        config = auto_config(path)
+        rules = [r for r in config["rules"] if r.get("from") in AUTO_SOON] if config else []
+        if not rules or not os.path.exists(os.path.join(args.data, "users", config["user"], "loop.sqlite")):
+            return
+        for line in auto_round(store_for(config["user"]), rules, auto_fetch(config), datetime.now(), closes=False)[0]:
+            sys.stderr.write(f"auto: {line}\n")
+    except Exception:  # nothing here may end the thread
+        pass
 
 
 # ---- HTTP ----------------------------------------------------------------------------------
