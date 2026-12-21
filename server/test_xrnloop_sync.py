@@ -446,6 +446,50 @@ class AutoTest(unittest.TestCase):
         self.round(rules, nothing, now=morning)
         self.assertEqual(NO, self.value("scale", "2026-11-14"), "still settled by the first full round of the new day")
 
+
+    def test_a_number_habit_gets_todays_steps(self):
+        self.store.apply({"habits": [{"uuid": "walk", "mtime": 1, "data": {"name": "Steps", "type": 1}}]})
+        rules = [{"habit": "walk", "from": "steps"}]
+        buckets = {"/api/v1/health/steps": {"buckets": [
+            [int(datetime.datetime(2026, 11, 14, 8).timestamp() * 1000), 3000],
+            [int(datetime.datetime(2026, 11, 14, 12).timestamp() * 1000), 2500]]}}
+        wrote, _ = self.round(rules, buckets)
+        self.assertEqual(["steps 2026-11-14 5500000"], wrote)
+        self.assertEqual(5_500_000, self.value("walk", "2026-11-14"))
+        self.assertEqual("steps", self.store.entry("walk", "2026-11-14")["auto"])
+        # Raised, never lowered.
+        self.round(rules, {"/api/v1/health/steps": {"buckets": [
+            [int(datetime.datetime(2026, 11, 14, 8).timestamp() * 1000), 2000]]}})
+        self.assertEqual(5_500_000, self.value("walk", "2026-11-14"))
+        self.round(rules, {"/api/v1/health/steps": {"buckets": [
+            [int(datetime.datetime(2026, 11, 14, 8).timestamp() * 1000), 8000]]}})
+        self.assertEqual(8_000_000, self.value("walk", "2026-11-14"))
+
+    def test_a_hand_entry_on_a_number_habit_is_never_overwritten(self):
+        self.store.apply({"habits": [{"uuid": "walk", "mtime": 1, "data": {"name": "Steps", "type": 1}}],
+                          "entries": [{"habit": "walk", "date": "2026-11-14", "value": 1000, "notes": "", "mtime": 5}]})
+        rules = [{"habit": "walk", "from": "steps"}]
+        buckets = {"/api/v1/health/steps": {"buckets": [
+            [int(datetime.datetime(2026, 11, 14, 8).timestamp() * 1000), 9000]]}}
+        self.assertEqual(([], []), self.round(rules, buckets))
+        self.assertEqual(1000, self.value("walk", "2026-11-14"))
+        self.assertNotIn("auto", self.store.entry("walk", "2026-11-14"))
+
+    def test_a_number_habit_gets_todays_cards_answered(self):
+        self.store.apply({"habits": [{"uuid": "cards-n", "mtime": 1, "data": {"name": "Cards done", "type": 1}}]})
+        rules = [{"habit": "cards-n", "from": "cards"}]
+        days = {"/api/v1/cards/days": {"cards": 100, "days": [
+            {"day": "2026-11-14", "answered": 12, "dueLeft": 3, "newLeft": 1, "done": False}]}}
+        wrote, _ = self.round(rules, days)
+        self.assertEqual(["cards 2026-11-14 12000"], wrote)
+        self.assertEqual(12_000, self.value("cards-n", "2026-11-14"))
+
+    def test_a_yes_no_cards_rule_still_ticks_when_the_habit_is_yes_no(self):
+        # The same from: on a yes/no habit keeps the old tick behaviour (PR #34).
+        self.store.apply({"habits": [{"uuid": "cards", "mtime": 1, "data": {"name": "Cards"}}]})
+        wrote, _ = self.round(self.CARDS, self.cards())
+        self.assertEqual(YES_MANUAL, self.value("cards", "2026-11-14"))
+
     def test_steps_from_a_wrong_rule_or_answer_write_nothing(self):
         self.store.apply({"habits": [{"uuid": "walk", "mtime": 1, "data": {"name": "Walk"}}]})
         lots = {"/api/v1/health/steps": {"buckets": [[self.ms(14, 9), 50000]]}}
