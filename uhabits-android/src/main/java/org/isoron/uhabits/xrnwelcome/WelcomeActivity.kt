@@ -49,7 +49,6 @@ import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -63,6 +62,7 @@ import org.isoron.uhabits.HabitsApplication
 import org.isoron.uhabits.R
 import org.isoron.uhabits.activities.habits.list.REQUEST_SETTINGS
 import org.isoron.uhabits.activities.habits.list.RESULT_IMPORT_DATA
+import org.isoron.uhabits.xrnlook.XrnFonts
 import org.isoron.uhabits.xrnrule.XrnruleContract
 import org.isoron.uhabits.xrnsync.XrnSync
 import org.isoron.uhabits.xrnsync.XrnSyncJob
@@ -414,7 +414,7 @@ class WelcomeActivity : AppCompatActivity() {
             val pad = (20 * resources.displayMetrics.density).toInt()
             setPadding(pad, pad / 2, pad, 0)
         }
-        val font = ResourcesCompat.getFont(this, R.font.xrn_misans_regular)
+        val font = XrnFonts.regular(this)
         fun field(@StringRes hint: Int, value: String, type: Int): TextInputEditText {
             val layout = TextInputLayout(this)
             // Built from the layout's context, which carries its theme overlay; from the

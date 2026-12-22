@@ -33,6 +33,7 @@ import org.isoron.uhabits.core.models.Streak
 import org.isoron.uhabits.utils.InterfaceUtils.dpToPixels
 import org.isoron.uhabits.utils.InterfaceUtils.getDimension
 import org.isoron.uhabits.utils.StyledResources
+import org.isoron.uhabits.xrnlook.XrnFonts
 import java.util.LinkedList
 import java.util.Locale
 import java.util.Random
@@ -216,6 +217,7 @@ class StreakChart : View {
         paint = Paint()
         paint!!.textAlign = Paint.Align.CENTER
         paint!!.isAntiAlias = true
+        paint!!.typeface = XrnFonts.regular(context) // xrnloop: handwritten numbers (XRNLOOP.md)
     }
 
     private fun percentageToColor(percentage: Float): Int {

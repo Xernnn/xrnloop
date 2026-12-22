@@ -40,11 +40,11 @@ import org.isoron.uhabits.utils.InterfaceUtils.getDimension
 import org.isoron.uhabits.utils.dim
 import org.isoron.uhabits.utils.getFontAwesome
 import org.isoron.uhabits.utils.sres
+import org.isoron.uhabits.xrnlook.XrnFonts
 import org.isoron.uhabits.xrntap.NumberFlick
 import java.text.DecimalFormat
 
-private val BOLD_TYPEFACE = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-private val NORMAL_TYPEFACE = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
+private val CONDENSED = Typeface.create("sans-serif-condensed", Typeface.BOLD)
 
 fun Double.toShortString(): String = when {
     this >= 1e9 -> String.format("%.1fG", this / 1e9)
@@ -162,22 +162,25 @@ class NumberButtonView(
             textAlign = Paint.Align.CENTER
         }
 
+        // xrnloop: handwritten numbers (XRNLOOP.md)
+        private val number = XrnFonts.bold(context)
+
         private val pUnit: TextPaint = TextPaint().apply {
             textSize = getDimension(context, R.dimen.smallerTextSize)
-            typeface = NORMAL_TYPEFACE
+            typeface = XrnFonts.regular(context)
             isAntiAlias = true
             textAlign = Paint.Align.CENTER
         }
 
         private val pNumber: TextPaint = TextPaint().apply {
             textSize = dim(R.dimen.smallTextSize)
-            typeface = BOLD_TYPEFACE
+            typeface = CONDENSED
             isAntiAlias = true
             textAlign = Paint.Align.CENTER
         }
 
         init {
-            em = pNumber.measureText("m")
+            em = pNumber.measureText("m") // Loop's own font, so the numbers keep their height in the row
             lowContrast = sres.getColor(R.attr.contrast40)
             mediumContrast = sres.getColor(R.attr.contrast60)
         }
@@ -203,7 +206,7 @@ class NumberButtonView(
 
                 value >= 0 -> {
                     label = value.toShortString()
-                    typeface = BOLD_TYPEFACE
+                    typeface = number
                     textSize = dim(R.dimen.smallTextSize)
                 }
 
@@ -215,7 +218,7 @@ class NumberButtonView(
 
                 else -> {
                     label = "0"
-                    typeface = BOLD_TYPEFACE
+                    typeface = number
                     textSize = dim(R.dimen.smallTextSize)
                 }
             }

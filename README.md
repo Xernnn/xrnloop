@@ -310,6 +310,7 @@ MiSans Latin (`uhabits-android/src/main/res/font/xrn_misans_*.ttf`, `web/fonts/`
 used under the MiSans font licence (free for commercial use when the software notes that it uses
 MiSans). The font files are not covered by this repository's licence.
 https://hyperos.mi.com/font/en/
+The phone app's numbers are a font of their own, `xrn_hand.ttf`, drawn for the xrn apps.
 
 ## Docs
 

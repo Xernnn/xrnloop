@@ -41,6 +41,7 @@ import org.isoron.uhabits.utils.InterfaceUtils.getFontAwesome
 import org.isoron.uhabits.utils.InterfaceUtils.spToPixels
 import org.isoron.uhabits.utils.PaletteUtils.getAndroidTestColor
 import org.isoron.uhabits.utils.StyledResources
+import org.isoron.uhabits.xrnlook.XrnFonts
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
@@ -170,7 +171,7 @@ class RingView : View {
                 pRing!!.strokeWidth = textSize / 15f
             }
 
-            if (enableFontAwesome) pRing!!.typeface = getFontAwesome(context)
+            pRing!!.typeface = if (enableFontAwesome) getFontAwesome(context) else XrnFonts.regular(context) // xrnloop
             activeCanvas.drawText(
                 text!!,
                 rect!!.centerX(),

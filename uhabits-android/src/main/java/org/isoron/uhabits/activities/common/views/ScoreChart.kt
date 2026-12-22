@@ -35,6 +35,7 @@ import org.isoron.uhabits.core.models.Score
 import org.isoron.uhabits.utils.InterfaceUtils.dpToPixels
 import org.isoron.uhabits.utils.InterfaceUtils.getDimension
 import org.isoron.uhabits.utils.StyledResources
+import org.isoron.uhabits.xrnlook.XrnFonts
 import java.util.LinkedList
 import java.util.Locale
 import java.util.Random
@@ -337,9 +338,11 @@ class ScoreChart : ScrollableChart {
     private fun initPaints() {
         pText = Paint()
         pText!!.isAntiAlias = true
+        pText!!.typeface = XrnFonts.regular(context) // xrnloop: handwritten numbers (XRNLOOP.md)
         pGraph = Paint()
         pGraph!!.textAlign = Paint.Align.CENTER
         pGraph!!.isAntiAlias = true
+        pGraph!!.typeface = XrnFonts.regular(context)
         pGrid = Paint()
         pGrid!!.isAntiAlias = true
     }

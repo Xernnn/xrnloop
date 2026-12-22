@@ -30,6 +30,7 @@ import org.isoron.uhabits.inject.HabitsApplicationComponent
 import org.isoron.uhabits.inject.create
 import org.isoron.uhabits.utils.DatabaseUtils
 import org.isoron.uhabits.widgets.WidgetUpdater
+import org.isoron.uhabits.xrnlook.XrnFontsInLayouts
 import org.isoron.uhabits.xrnrule.TodayRefresher
 import org.isoron.uhabits.xrnrule.XrnruleLinks
 import org.isoron.uhabits.xrnrule.XrnruleNotifier
@@ -51,6 +52,7 @@ class HabitsApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         context = this
+        registerActivityLifecycleCallbacks(XrnFontsInLayouts())
 
         if (isTestMode()) {
             val db = DatabaseUtils.getDatabaseFile(context)
