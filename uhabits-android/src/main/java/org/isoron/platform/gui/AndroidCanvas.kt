@@ -29,7 +29,12 @@ import org.isoron.uhabits.xrnlook.XrnFonts
 
 class AndroidCanvas : Canvas {
 
-    lateinit var context: Context
+    // xrnloop: the bar chart and the calendar never choose a font, so theirs is the handwritten numbers'.
+    var context: Context? = null
+        set(value) {
+            field = value
+            if (value != null) textPaint.typeface = XrnFonts.regular(value)
+        }
 
     lateinit var innerCanvas: android.graphics.Canvas
     var innerBitmap: Bitmap? = null
@@ -122,9 +127,9 @@ class AndroidCanvas : Canvas {
 
     override fun setFont(font: Font) {
         textPaint.typeface = when (font) {
-            Font.REGULAR -> XrnFonts.regular(context) // xrnloop: MiSans (XRNLOOP.md)
-            Font.BOLD -> XrnFonts.bold(context)
-            Font.FONT_AWESOME -> getFontAwesome(context)
+            Font.REGULAR -> XrnFonts.regular(context!!) // xrnloop: MiSans (XRNLOOP.md)
+            Font.BOLD -> XrnFonts.bold(context!!)
+            Font.FONT_AWESOME -> getFontAwesome(context!!)
         }
         updateMHeight()
     }

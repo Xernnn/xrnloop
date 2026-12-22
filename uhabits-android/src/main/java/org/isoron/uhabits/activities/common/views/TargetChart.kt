@@ -31,6 +31,7 @@ import org.isoron.uhabits.activities.habits.list.views.toShortString
 import org.isoron.uhabits.utils.InterfaceUtils.dpToPixels
 import org.isoron.uhabits.utils.InterfaceUtils.getDimension
 import org.isoron.uhabits.utils.StyledResources
+import org.isoron.uhabits.xrnlook.XrnFonts
 import kotlin.math.max
 import kotlin.math.min
 
@@ -168,6 +169,7 @@ class TargetChart : View {
         paint = Paint()
         paint!!.textAlign = Paint.Align.CENTER
         paint!!.isAntiAlias = true
+        paint!!.typeface = XrnFonts.regular(context) // xrnloop: handwritten numbers (XRNLOOP.md)
         val res = StyledResources(context)
         lowContrastTextColor = res.getColor(R.attr.contrast20)
         mediumContrastTextColor = res.getColor(R.attr.contrast60)

@@ -19,8 +19,6 @@
 
 package org.isoron.uhabits.xrnlook
 
-import android.content.Context
-import android.graphics.Typeface
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.ContextCompat
 import org.isoron.platform.gui.Color
@@ -54,12 +52,6 @@ class XrnDarkTheme : DarkTheme() {
     override val highContrastTextColor = Color(0xF4F4F5)
     override val lowContrastTextColor = Color(0x45454B)
     override val mediumContrastTextColor = Color(0xAAAAAC)
-}
-
-/** MiSans for text Loop paints on a canvas (charts, the list's day header). */
-object XrnFonts {
-    fun regular(context: Context): Typeface = context.resources.getFont(R.font.xrn_misans_regular)
-    fun bold(context: Context): Typeface = context.resources.getFont(R.font.xrn_misans_semibold)
 }
 
 /** The list's bar as the family has it: our tile where the app's name was, and no title. */

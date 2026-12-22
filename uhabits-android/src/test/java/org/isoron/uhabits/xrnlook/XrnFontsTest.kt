@@ -54,6 +54,28 @@ class XrnFontsTest {
         }
     }
 
+    @Test
+    fun theNumbersAreAFontOfTheirOwn() {
+        // MiSans's licence allows no changed copy, so the handwritten numbers stay out of its files.
+        assertEquals(true, File(fonts, "xrn_hand.ttf").exists())
+        val names = fonts.listFiles { f -> f.extension == "ttf" }!!.map { it.name }.sorted()
+        assertEquals(listOf("xrn_hand.ttf", "xrn_misans_regular.ttf", "xrn_misans_semibold.ttf", VARIABLE), names)
+    }
+
+    @Test
+    fun everyPaintThatWritesHasAFont() {
+        // A Paint with no typeface writes in the phone's own font, so its numbers came out plain.
+        val views = File("src/main/java/org/isoron/uhabits/activities/common/views")
+        for (name in listOf("FrequencyChart", "ScoreChart", "StreakChart", "TargetChart", "RingView")) {
+            val code = File(views, "$name.kt").readText()
+            for (paint in Regex("""drawText\([^;]*?(\w+)!!\s*\)""").findAll(code).map { it.groupValues[1] }.toSet()) {
+                assertEquals("$name's $paint", true, Regex("""$paint!!\.typeface = .*XrnFonts""").containsMatchIn(code))
+            }
+        }
+        val canvas = File("src/main/java/org/isoron/platform/gui/AndroidCanvas.kt").readText()
+        assertEquals(true, "if (value != null) textPaint.typeface = XrnFonts.regular(value)" in canvas)
+    }
+
     /** usWeightClass from a font file's OS/2 table: MiSans gives Bold 630 and Heavy 700. */
     private fun weightClass(file: File): Int {
         val data = ByteBuffer.wrap(file.readBytes())
