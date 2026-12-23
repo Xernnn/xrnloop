@@ -159,11 +159,13 @@ class XrnUndoTest {
         flick(walk, Entry.YES_MANUAL)
         until("the notice", page) { page.find("Walk · Done") != null }
         flick(walk, Entry.SKIP)
-        val end = System.currentTimeMillis() + 10_000
+        until("the skip") { walk.originalEntries.get(day).value == Entry.SKIP }
+        // Step by step, so that memory is freed between the one's going and the other's coming.
+        var steps = 0
         while (page.find("Walk · Skipped") == null) {
-            assertTrue("the next notice never came: ${page.words()}", System.currentTimeMillis() < end)
+            assertTrue("the next notice never came: ${page.words()}", steps++ < 2_000)
             shadowOf(Looper.getMainLooper()).runOneTask()
-            System.gc()
+            if (page.find("Walk · Done") == null || steps % 10 == 0) System.gc()
         }
         page.finish()
     }
