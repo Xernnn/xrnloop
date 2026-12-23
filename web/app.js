@@ -44,7 +44,7 @@ if (!TAP_CHOICES.includes(prefs.tap)) {
 const state = {
   signedIn: load(KEY_SIGNED_IN, false) === true,
   habits: new Map(), // uuid -> {uuid, data, mtime, deleted}
-  entries: new Map(), // uuid -> Map(day string -> {value, notes, mtime, auto?})
+  entries: new Map(), // uuid -> Map(day string -> {value, notes, mtime, seq?, auto?})
   seq: 0,
   loaded: false,
   online: true,
@@ -307,7 +307,7 @@ function ingest(page) {
   for (const e of page.entries) {
     const mine = pendingEntry(e.habit, e.date);
     if (mine && mine.mtime > e.mtime) continue;
-    const kept = { value: e.value, notes: e.notes, mtime: e.mtime };
+    const kept = { value: e.value, notes: e.notes, mtime: e.mtime, seq: e.seq };
     if (typeof e.auto === "string" && e.auto) kept.auto = e.auto; // the server's rule wrote it (XRNLOOP.md)
     entriesOf(e.habit).set(e.date, kept);
     summaries.delete(e.habit);
@@ -410,12 +410,13 @@ function nextMtime(previous) {
 
 /**
  * A new value for a day. It keeps the day's note as stored now, which may have come from the
- * server since a sheet opened: nothing here writes a note since 2026-11-15, nor blanks one.
+ * server since a sheet opened: nothing here writes a note since 2026-11-15, nor blanks one. Only
+ * putting a day back (putBack) gives it the note it had, and the version it was made from.
  */
-function writeEntry(uuid, date, value) {
+function writeEntry(uuid, date, value, { notes, baseSeq } = {}) {
   const old = entriesOf(uuid).get(date);
-  const notes = old?.notes ?? "";
-  const rec = { habit: uuid, date, value, notes, mtime: nextMtime(old?.mtime) };
+  notes ??= old?.notes ?? "";
+  const rec = { habit: uuid, date, value, notes, mtime: nextMtime(old?.mtime), ...(baseSeq == null ? {} : { baseSeq }) };
   entriesOf(uuid).set(date, { value, notes, mtime: rec.mtime });
   summaries.delete(uuid);
   state.pending.entries = state.pending.entries.filter((e) => !(e.habit === uuid && e.date === date));
@@ -476,6 +477,7 @@ async function flush() {
     // Read it all again, then send what's waiting; it shows again once the feed brings it back.
     try {
       await loadAll(state.generation);
+      for (const e of state.pending.entries) delete e.baseSeq; // a version of the history that's gone
       render(true);
     } catch (e) {
       syncFailed(e);
@@ -889,6 +891,7 @@ function draw() {
   else if (route === "edit" && habit && !habit.deleted) view = editView(habit);
   else if (route === "new") view = editView(null, id === "numerical" ? L.NUMERICAL : L.YES_NO);
   else if (route === "review") view = reviewView(Math.max(0, Number(id) || 0));
+  else if (route === "changes") view = changesView();
   else view = listView();
   const scrollY = window.scrollY;
   app.replaceChildren(view);
@@ -1132,7 +1135,8 @@ function settingsPanel() {
       h("button", { type: "button", class: "icon-btn", title: "Close", "aria-label": "Close", onclick: closeSheet }, stroke("close"))),
     group("Days",
       row("Tap on a day", seg("tap", "Tap on a day", [["tick", "Ticks it"], ["cycle", "Cycles ✓ ✗ ?"]])),
-      row("Today on the right", toggle("todayRight", "Today on the right"))),
+      row("Today on the right", toggle("todayRight", "Today on the right")),
+      h("a", { class: "srow go", href: "#/changes", onclick: closeSheet }, h("span", { class: "slabel" }, "Changes"), stroke("next"))),
     group("Look",
       row("Theme", seg("theme", "Theme", [["system", "System"], ["light", "Light"], ["dark", "Dark"], ["black", "Black"]]), "wide")),
     group("Account",
@@ -1175,13 +1179,7 @@ function habitRow(habit, order, gaps, lay) {
 function dayContent(habit, day) {
   const entry = entriesOf(habit.uuid).get(L.dayStr(day));
   if (habit.data.type === L.NUMERICAL) {
-    const value = entry?.value ?? L.UNKNOWN;
-    if (value === L.SKIP) return ["num", mark("minus")];
-    if (value < 0) return ["num unknown", mark("question")];
-    const amount = value / 1000;
-    return ["num" + (meets(habit, amount) ? " met" : ""), [
-      h("span", { class: "amount" }, L.formatNumber(amount)),
-      habit.data.unit && h("span", { class: "unit" }, habit.data.unit)]];
+    return amountContent(habit, entry?.value ?? L.UNKNOWN);
   }
   const value = summary(habit).computed.get(day) ?? L.UNKNOWN;
   const [cls, glyph] = yesNoContent(value);
@@ -1189,6 +1187,15 @@ function dayContent(habit, day) {
   // A write from here drops `auto` at once (writeEntry), and the server clears it for the others.
   if (entry?.auto && entry.value === value) return [cls + " srv", [glyph, mark("bolt", "bolt")]];
   return [cls, glyph];
+}
+
+function amountContent(habit, value) {
+  if (value === L.SKIP) return ["num", mark("minus")];
+  if (value < 0) return ["num unknown", mark("question")];
+  const amount = value / 1000;
+  return ["num" + (meets(habit, amount) ? " met" : ""), [
+    h("span", { class: "amount" }, L.formatNumber(amount)),
+    habit.data.unit && h("span", { class: "unit" }, habit.data.unit)]];
 }
 
 function yesNoContent(value) {
@@ -2541,6 +2548,111 @@ document.addEventListener("keydown", (e) => {
   location.hash = offset === 0 ? "#/review" : `#/review/${offset}`;
 });
 
+// ---- changes: what days said before (GET api/history), to put one back ------------------------
+
+const PAGE_CHANGES = 100, MOST_CHANGES = 500; // the server's page, and its longest
+const changes = { list: null, more: false, error: "", seq: null, gen: null, busy: false };
+const dayWeek = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+const VALUE_WORD = { [L.YES_MANUAL]: "Done", [L.YES_AUTO]: "Done", [L.SKIP]: "Skipped", [L.NO]: "Not done" };
+
+/**
+ * The newest changes, as many as were on the page; with `older`, the next ones after them. Runs on
+ * every draw of the page, and asks again only once the feed has moved: a day put back, or changed
+ * on the phone meanwhile, is a change of its own.
+ */
+async function loadChanges(older = false) {
+  if (changes.gen !== state.generation) Object.assign(changes, { list: null, more: false, error: "", seq: null, gen: state.generation, busy: false });
+  if (changes.busy || (!older && changes.seq === state.seq)) return;
+  const { gen, list } = changes;
+  const seq = state.seq;
+  changes.busy = true;
+  try {
+    const asked = older ? `limit=${PAGE_CHANGES}&before=${list.at(-1).seq}` : `limit=${Math.min(MOST_CHANGES, Math.max(PAGE_CHANGES, list?.length ?? 0))}`;
+    const page = await api(`api/history?${asked}`);
+    if (gen !== changes.gen) return;
+    Object.assign(changes, { list: older ? [...list, ...page.changes] : page.changes, more: page.more, error: "" });
+    if (!older) changes.seq = seq;
+  } catch (e) {
+    if (gen !== changes.gen) return;
+    if (e instanceof AuthError) return signOut("You were signed out. Sign in again.");
+    changes.error = e instanceof TypeError ? "Offline" : "Not available";
+    if (!older) changes.seq = seq;
+  } finally {
+    if (gen === changes.gen) changes.busy = false;
+  }
+  render(true);
+}
+
+/** What the day of a change says now, and whether that is what it said before the change. */
+function wouldChange(change) {
+  const now = entriesOf(change.habit).get(change.date);
+  const before = change.before ?? { value: L.UNKNOWN, notes: "" };
+  return (now?.value ?? L.UNKNOWN) !== before.value || (now?.notes ?? "") !== before.notes;
+}
+
+/**
+ * Gives the day of a change back what it said before, note and all: a write like any other, made
+ * from the version shown here, so a newer one the server has wins.
+ */
+function putBack(change) {
+  const { value, notes } = change.before ?? { value: L.UNKNOWN, notes: "" };
+  writeEntry(change.habit, change.date, value, { notes, baseSeq: entriesOf(change.habit).get(change.date)?.seq });
+  toast("Put back");
+}
+
+/** One side of a change, as the list draws a day that says it. */
+function changeSide(habit, side) {
+  const value = side?.value ?? L.UNKNOWN;
+  const [cls, content] = habit.data.type === L.NUMERICAL ? amountContent(habit, value) : yesNoContent(value);
+  return h("span", { class: `cell ${cls}` }, content, side?.auto && mark("bolt", "bolt"));
+}
+
+/** "Done", "6 km", "Not entered": a side in words. */
+function changeWord(habit, side) {
+  const value = side?.value ?? L.UNKNOWN;
+  if (habit.data.type === L.NUMERICAL && value >= 0 && value !== L.SKIP) return `${L.formatNumber(value / 1000)} ${habit.data.unit}`.trim();
+  return VALUE_WORD[value] ?? "Not entered";
+}
+
+function changeRow(change) {
+  const habit = state.habits.get(change.habit);
+  const name = habit.data.name || "Untitled";
+  return h("div", { class: "ch-row", style: habitColors(habit) },
+    h("a", { class: "ch-name" + (isEmojiName(name) ? " emoji" : ""), href: `#/habit/${habit.uuid}` }, name),
+    h("span", { class: "ch-day" }, dayWeek.format(L.dayDate(L.dayNum(change.date)))),
+    h("span", { class: "ch-what", role: "img", "aria-label": `${changeWord(habit, change.before)} → ${changeWord(habit, change.after)}` },
+      changeSide(habit, change.before), h("i", {}, "→"), changeSide(habit, change.after)),
+    h("time", { class: "ch-time" }, timeShort.format(new Date(change.at))),
+    h("span", { class: "ch-do" }, wouldChange(change) && h("button", { type: "button", class: "btn", onclick: () => putBack(change) }, "Put back")));
+}
+
+function changesView() {
+  loadChanges();
+  const byDay = new Map(); // the day each was made on this clock, newest first
+  for (const c of changes.list ?? []) {
+    const habit = state.habits.get(c.habit);
+    if (!habit || habit.deleted) continue; // deleted here, before the server heard
+    const day = dayOfMs(c.at);
+    if (!byDay.has(day)) byDay.set(day, []);
+    byDay.get(day).push(c);
+  }
+  const today = dayOfMs(Date.now());
+  const title = (day) => `${day === today ? "Today · " : day === today - 1 ? "Yesterday · " : ""}${dateDay.format(L.dayDate(day))}`;
+  const retry = () => {
+    changes.seq = null;
+    loadChanges();
+  };
+  return h("div", {},
+    topBar("changes"),
+    h("main", { class: "wrap changes" },
+      h("h1", { class: "page-title" }, "Changes"),
+      [...byDay].map(([day, list]) => h("section", { class: "card" }, h("h2", {}, title(day)), list.map(changeRow))),
+      changes.error
+        ? h("div", { class: "empty" }, h("p", {}, changes.error), h("button", { type: "button", class: "btn", onclick: retry }, "Retry"))
+        : changes.list && !byDay.size && !changes.more && h("div", { class: "empty" }, "No changes"),
+      changes.more && !changes.error && h("div", { class: "ch-more" }, h("button", { type: "button", class: "btn", onclick: () => loadChanges(true) }, "More"))));
+}
+
 // ---- boot ----------------------------------------------------------------------------------
 
 async function boot() {
@@ -2562,4 +2674,4 @@ async function boot() {
 boot();
 
 // For web/test, which runs this file under node on stand-ins for a browser.
-export { blocksWeek, checkChoices, dayCell, dayContent, dayHeads, dayKey, distinctEvents, formHabit, listHeads, ingest, loginView, moveOnList, numberChoices, numberSheet, prefs, settingsPanel, signIn, state, tapDay, weekReview, weekScore };
+export { blocksWeek, changesView, checkChoices, dayCell, dayContent, dayHeads, dayKey, distinctEvents, formHabit, listHeads, ingest, loginView, moveOnList, numberChoices, numberSheet, prefs, putBack, settingsPanel, signIn, state, tapDay, weekReview, weekScore };

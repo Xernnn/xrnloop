@@ -313,6 +313,13 @@ by block. `weekReview` and `blocksWeek` work the figures out (`web/test/review.t
 phone's Review (from the list's menu) is the same page without xrnrule's side, its figures from
 `uhabits-core`'s `WeekReview.kt`, which follows `weekReview` line for line.
 
+The web app's **Changes** page (`#/changes`, a row in Settings) lists what "Putting a day back"
+above keeps, newest first under the day each change was made: the habit, the day it is about,
+before → after as the list draws a day (with the bolt where a rule wrote it), the time, and **Put
+back** where the day says something else now. It asks again whenever the feed has moved, so a
+put-back shows up as a change of its own. A put-back is queued like any write, with the note the day
+had and the `baseSeq` it was made from (`putBack`, `web/test/changes.test.mjs`).
+
 ```fish
 python3 -m unittest server/test_xrnloop_sync.py     # the store + HTTP
 python3 -m unittest server/test_deploy.py           # deploy.sh, against a made-up phone
