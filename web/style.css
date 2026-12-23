@@ -104,6 +104,7 @@ svg { display: block; }
 .tabs .tab[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
 :root[data-theme="black"] .tabs .tab[aria-current="page"] { background: #3a3a40; }
 .spacer { flex: 1; }
+.bar .find { flex: 0 1 240px; min-width: 60px; width: auto; height: 38px; padding: 0 13px; border-radius: 11px; font-size: 14px; }
 .icon-btn, .app-link {
   flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 11px;
   background: none; color: var(--muted); cursor: pointer;
@@ -129,6 +130,7 @@ svg.stroke { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke
   .tabs .tab { padding: 5px 10px; font-size: 13.5px; }
   .icon-btn, .app-link { width: 34px; height: 34px; }
   .app-link .tile { width: 26px; height: 26px; }
+  .bar .find { min-width: 40px; height: 34px; padding: 0 9px; }
   .new-btn { height: 34px; padding: 0 11px 0 8px; margin-right: 2px; }
   .saving { display: none; }
 }
@@ -160,6 +162,7 @@ a.btn:hover { text-decoration: none; }
 .list { --cell: 48px; --name: 220px; margin-top: 4px; }
 .lrow { display: flex; align-items: stretch; min-height: 56px; }
 .lrow + .lrow { margin-top: 6px; }
+.lrow[hidden], .empty[hidden] { display: none; }
 .lrow.habitrow { background: var(--row); border: 1px solid var(--row-edge); border-radius: 16px; }
 .lrow.habitrow.archived { opacity: 0.55; }
 .lrow.head {
@@ -171,8 +174,9 @@ a.btn:hover { text-decoration: none; }
 .who { flex: 1 1 var(--name); min-width: var(--name); overflow: hidden; display: flex; align-items: center; gap: 12px; padding: 6px 10px 6px 14px; cursor: pointer; border-radius: 14px 0 0 14px; }
 .lrow.habitrow:has(.who:hover) { background: color-mix(in srgb, var(--surface-2) 45%, var(--row)); }
 .head .who { cursor: default; padding-bottom: 2px; align-items: flex-end; }
-.today-label { font-size: 13px; color: var(--muted); }
+.today-label { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .today-label b { color: var(--text); font-size: 15px; font-weight: 700; margin-right: 6px; }
+.today-label .count { font-variant-numeric: tabular-nums; }
 .label { flex: 0 1 auto; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; }
 .name { font-size: 17px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .name.emoji { font-size: 21px; line-height: 1.2; }

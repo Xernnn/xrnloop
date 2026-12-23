@@ -27,8 +27,10 @@ import android.app.NotificationManager
 import android.content.Context
 import android.graphics.BitmapFactory.decodeResource
 import android.util.Log
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat.Action
 import androidx.core.app.NotificationCompat.Builder
+import androidx.core.app.NotificationCompat.DecoratedCustomViewStyle
 import androidx.core.app.NotificationCompat.WearableExtender
 import androidx.core.app.NotificationManagerCompat
 import me.tatarka.inject.annotations.Inject
@@ -36,10 +38,12 @@ import org.isoron.platform.time.LocalDate
 import org.isoron.uhabits.R
 import org.isoron.uhabits.core.AppScope
 import org.isoron.uhabits.core.models.Habit
+import org.isoron.uhabits.core.models.stepEntry
 import org.isoron.uhabits.core.preferences.Preferences
 import org.isoron.uhabits.core.ui.NotificationTray
 import org.isoron.uhabits.inject.AppContext
 import org.isoron.uhabits.intents.PendingIntentFactory
+import org.isoron.uhabits.xrntap.NumberFlick
 
 @Inject
 @AppScope
@@ -123,11 +127,11 @@ class AndroidNotificationTray(
         // WearableExtender.
         val wearableExtender = WearableExtender().setBackground(wearableBg)
 
-        val defaultText = context.getString(R.string.default_reminder_question)
+        val question = habit.question.ifBlank { context.getString(R.string.default_reminder_question) }
         val builder = Builder(context, REMINDERS_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(habit.name)
-            .setContentText(if (habit.question.isBlank()) defaultText else habit.question)
+            .setContentText(question)
             .setContentIntent(pendingIntents.showHabit(habit))
             .setDeleteIntent(pendingIntents.dismissNotification(habit))
             .setSound(null)
@@ -136,29 +140,50 @@ class AndroidNotificationTray(
             .setOngoing(preferences.shouldMakeNotificationsSticky())
 
         if (habit.isNumerical) {
-            wearableExtender.addAction(enterAction)
-            builder.addAction(enterAction)
+            // xrnloop: one step without opening anything, "+1" or "+0.25" (XRNLOOP.md)
+            val stepAction = Action(
+                R.drawable.ic_action_check,
+                "+" + NumberFlick.stepLabel(habit.stepEntry()),
+                pendingIntents.addStep(habit, date)
+            )
+            wearableExtender.addAction(stepAction).addAction(enterAction)
+            builder.addAction(stepAction).addAction(enterAction)
         } else {
+            // xrnloop: and Skip (XRNLOOP.md)
+            val skipAction = Action(
+                R.drawable.ic_action_cancel,
+                context.getString(R.string.skip_day),
+                pendingIntents.skip(habit, date)
+            )
             wearableExtender
                 .addAction(addRepetitionAction)
                 .addAction(removeRepetitionAction)
+                .addAction(skipAction)
             builder
                 .addAction(addRepetitionAction)
                 .addAction(removeRepetitionAction)
+                .addAction(skipAction)
         }
 
         if (!disableSound) {
             builder.setSound(ringtoneManager.getURI())
         }
 
-        // xrnloop: last, and still among the three buttons Android shows.
-        val snoozeAction = Action(
-            R.drawable.ic_action_snooze,
-            context.getString(R.string.snooze),
-            pendingIntents.snoozeNotification(habit)
-        )
+        // xrnloop: last. Android shows three buttons, which Yes, No and Skip fill, so there Snooze
+        // stands beside the question. Where a phone leaves that layout out, only Snooze is missing.
+        val snooze = pendingIntents.snoozeNotification(habit)
+        val snoozeAction = Action(R.drawable.ic_action_snooze, context.getString(R.string.snooze), snooze)
         wearableExtender.addAction(snoozeAction)
-        builder.addAction(snoozeAction)
+        if (habit.isNumerical) {
+            builder.addAction(snoozeAction)
+        } else {
+            val body = RemoteViews(context.packageName, R.layout.xrnreminder).apply {
+                setTextViewText(R.id.xrnreminderTitle, habit.name)
+                setTextViewText(R.id.xrnreminderText, question)
+                setOnClickPendingIntent(R.id.xrnreminderSnooze, snooze)
+            }
+            builder.setStyle(DecoratedCustomViewStyle()).setCustomBigContentView(body)
+        }
 
         builder.extend(wearableExtender)
         return builder.build()

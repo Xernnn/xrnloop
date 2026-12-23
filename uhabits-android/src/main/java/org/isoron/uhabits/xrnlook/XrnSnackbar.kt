@@ -36,9 +36,12 @@ import org.isoron.uhabits.utils.dp
 /** Our banners at the bottom of a screen: dark zinc with xrn green in every theme, like xrnrule's. */
 object XrnSnackbar {
 
-    /** Null on a screen that can't show one (no Material theme). [icon] is tinted green. */
-    fun make(activity: Activity, text: CharSequence, durationMs: Int, icon: Int? = null): Snackbar? {
-        val root = activity.findViewById<View>(android.R.id.content) ?: return null
+    /**
+     * Null on a screen that can't show one (no Material theme). [icon] is tinted green. [root] is
+     * where it shows, for a dialog that covers the screen.
+     */
+    fun make(activity: Activity, text: CharSequence, durationMs: Int, icon: Int? = null, root: View? = null): Snackbar? {
+        val root = root ?: activity.findViewById<View>(android.R.id.content) ?: return null
         val bar = try {
             Snackbar.make(root, text, durationMs)
         } catch (e: IllegalArgumentException) {

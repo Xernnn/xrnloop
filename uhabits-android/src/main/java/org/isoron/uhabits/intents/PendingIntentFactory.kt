@@ -59,6 +59,19 @@ class PendingIntentFactory(
             FLAG_IMMUTABLE or FLAG_UPDATE_CURRENT
         )
 
+    /** xrnloop: the + on a number habit's reminder: one step on [date], the day it was for. */
+    fun addStep(habit: Habit, date: LocalDate): PendingIntent =
+        getBroadcast(
+            context,
+            4,
+            Intent(context, WidgetReceiver::class.java).apply {
+                data = Uri.parse(habit.uriString)
+                action = WidgetReceiver.ACTION_ADD_STEP
+                putExtra("timestamp", date.unixTime)
+            },
+            FLAG_IMMUTABLE or FLAG_UPDATE_CURRENT
+        )
+
     fun dismissNotification(habit: Habit): PendingIntent =
         getBroadcast(
             context,
@@ -78,6 +91,19 @@ class PendingIntentFactory(
                 action = WidgetReceiver.ACTION_REMOVE_REPETITION
                 data = Uri.parse(habit.uriString)
                 if (date != null) putExtra("timestamp", date.unixTime)
+            },
+            FLAG_IMMUTABLE or FLAG_UPDATE_CURRENT
+        )
+
+    /** xrnloop: Skip on a yes/no habit's reminder: [date], the day it was for. */
+    fun skip(habit: Habit, date: LocalDate): PendingIntent =
+        getBroadcast(
+            context,
+            5,
+            Intent(context, WidgetReceiver::class.java).apply {
+                data = Uri.parse(habit.uriString)
+                action = WidgetReceiver.ACTION_SKIP
+                putExtra("timestamp", date.unixTime)
             },
             FLAG_IMMUTABLE or FLAG_UPDATE_CURRENT
         )

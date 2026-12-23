@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- xrnloop only (XRNLOOP.md): undoing a change to a day. English, not sent to Loop's translators. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="xrnundo_undo">Undo</string>
+    <string name="xrnundo_changed_since">Changed since</string>
+</resources>

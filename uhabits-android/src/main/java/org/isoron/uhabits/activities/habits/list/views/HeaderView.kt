@@ -32,6 +32,7 @@ import org.isoron.uhabits.R
 import org.isoron.uhabits.activities.common.views.ScrollableChart
 import org.isoron.uhabits.core.preferences.Preferences
 import org.isoron.uhabits.core.ui.screens.habits.list.isMarkedDay
+import org.isoron.uhabits.core.ui.screens.habits.review.Share
 import org.isoron.uhabits.core.utils.MidnightTimer
 import org.isoron.uhabits.utils.dim
 import org.isoron.uhabits.utils.dp
@@ -56,6 +57,18 @@ class HeaderView(
             field = value
             requestLayout()
         }
+
+    /** xrnloop: today's habits done, of those due: "5/8" over the names (XRNLOOP.md). */
+    var todayCount = Share(0, 0)
+        set(value) {
+            if (field == value) return
+            field = value
+            contentDescription = countText()?.let { "${context.getString(R.string.today)} $it" }
+            invalidate()
+        }
+
+    /** Nothing on a day with no habit due. */
+    private fun countText(): String? = todayCount.takeIf { it.possible > 0 }?.let { "${it.done}/${it.possible}" }
 
     init {
         setScrollerBucketSize(dim(R.dimen.checkmarkWidth).toInt())
@@ -104,6 +117,7 @@ class HeaderView(
     private companion object {
         /** How strong the marker's fill is: the accent at a quarter. */
         const val MARK_FILL_ALPHA = 0x40 shl 24
+        const val COUNT_INSET_DP = 8f
     }
 
     private inner class Drawer {
@@ -122,6 +136,13 @@ class HeaderView(
         private val markRect = RectF()
         private val markPaint = Paint().apply { isAntiAlias = true }
 
+        private val countPaint = TextPaint().apply {
+            isAntiAlias = true
+            textSize = dim(R.dimen.regularTextSize)
+            typeface = XrnFonts.bold(context)
+            color = sres.getColor(R.attr.contrast100)
+        }
+
         fun draw(canvas: Canvas) {
             val today = getToday()
             val width = dim(R.dimen.checkmarkWidth)
@@ -129,6 +150,13 @@ class HeaderView(
             val isReversed = prefs.isCheckmarkSequenceReversed
 
             val em = paint.measureText("m")
+
+            countText()?.let { text ->
+                // Where the rows' rings start, on the days' own line.
+                val x = dp(HabitCardView.ROW_MARGIN_DP + COUNT_INSET_DP)
+                countPaint.textAlign = if (isRTL()) Paint.Align.RIGHT else Paint.Align.LEFT
+                canvas.drawText(text, if (isRTL()) canvas.width - x else x, height / 2 + 1.25f * em, countPaint)
+            }
 
             repeat(buttonCount) { index ->
                 rect.set(0f, 0f, width, height)

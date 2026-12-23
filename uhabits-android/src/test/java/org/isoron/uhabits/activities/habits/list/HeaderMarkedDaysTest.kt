@@ -34,6 +34,7 @@ import org.isoron.uhabits.activities.habits.list.views.HeaderView
 import org.isoron.uhabits.core.io.StandardLogging
 import org.isoron.uhabits.core.preferences.MemoryStorage
 import org.isoron.uhabits.core.preferences.Preferences
+import org.isoron.uhabits.core.ui.screens.habits.review.Share
 import org.isoron.uhabits.core.utils.MidnightTimer
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -83,15 +84,34 @@ class HeaderMarkedDaysTest {
         assertEquals(true, rows.isNotEmpty() && rows.first() > shot.bitmap.height / 2)
     }
 
+    // xrnloop: today's habits done, over the names (XRNLOOP.md).
+    @Test
+    fun theCountStandsOverTheNames_andOnlyWhenSomethingIsDue() {
+        val day = LocalDate(2026, 11, 18)
+        val none = draw("count-none", R.style.XrnAppThemeDark, day)
+        for ((name, theme) in listOf("light" to R.style.XrnAppTheme, "dark" to R.style.XrnAppThemeDark, "black" to R.style.XrnAppThemeDark_PureBlack)) {
+            assertEquals(name, true, inkedNames(draw("count-$name", theme, day, Share(5, 8), days = 7)))
+        }
+        assertEquals(false, inkedNames(none))
+    }
+
+    private fun inkedNames(shot: Shot): Boolean {
+        val left = (0 until columnRange(shot, 0).first / 2)
+        return left.any { x -> (0 until shot.bitmap.height).any { y -> shot.bitmap.getPixel(x, y) != shot.bitmap.getPixel(0, 0) } }
+    }
+
     private class Shot(val bitmap: Bitmap, val accent: Int, val cell: Float, val right: Float)
 
-    private fun draw(name: String, theme: Int, today: LocalDate): Shot {
+    private fun draw(name: String, theme: Int, today: LocalDate, count: Share = Share(0, 0), days: Int = this.days): Shot {
         setToday(today)
         val controller = Robolectric.buildActivity(FragmentActivity::class.java)
         controller.get().setTheme(theme)
         val activity = controller.setup().get()
         val prefs = Preferences(MemoryStorage()).apply { isCheckmarkSequenceReversed = true } // newest on the right
-        val header = HeaderView(activity, prefs, MidnightTimer(StandardLogging(), prefs)).apply { buttonCount = days }
+        val header = HeaderView(activity, prefs, MidnightTimer(StandardLogging(), prefs)).apply {
+            buttonCount = days
+            todayCount = count
+        }
         val width = activity.resources.displayMetrics.widthPixels
         header.measure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),

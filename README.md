@@ -80,7 +80,7 @@ The same pages at phone width in the dark theme.
   It signs in once and then carries an HttpOnly cookie, and a write that can't go out waits in the
   browser and is retried every 10 s. It also has a **weekly review** (on the phone too, from the
   list's menu), and the list works from the keyboard: the arrows or j k h l between habits and
-  days, Space to tick, + and − to step, Enter for the day's sheet.
+  days, Space to tick, + and − to step, Enter for the day's sheet, / to find a habit.
 - **Habits that tick themselves.** With a rules file, the server ticks a yes/no habit once a
   personal hub (xrnhub's read-only API) shows the day done: a weighing, hours of calendar events, a
   transaction entered, something done to the home inventory, or enough steps from the watch
@@ -102,6 +102,14 @@ The same pages at phone width in the dark theme.
 - **+ and − by a step.** Number habits have a "Step for + and −" (default 1, from 0.001 to
   100000), which the flick's up and down keys add and take off. − never goes below 0, and the sums
   are kept in Loop's thousandths, so a step of 0.25 or 0.1 doesn't drift.
+- **Today's count.** "5/8" at the top of the list, on the phone and the web: today's habits done, of
+  those due. A skip leaves a habit out, and so does a "3 times a week" goal already met without
+  today.
+- **Reminders you can answer.** A number habit's reminder has + by the habit's step ("+1") beside
+  Enter, without opening anything; a yes/no habit's has Yes, No and Skip, with Later (snooze)
+  beside the question. A button acts on the day the reminder was for, also after midnight.
+- **Undo** at the bottom for five seconds after a day is changed, on the phone and the web: the day
+  gets back what it held, value and note, unless something newer is on it.
 - **A day's sheet** in place of Loop's checkmark popup and number box: the habit's name and the day,
   then Done / Not done / Skip / Clear, or for a number the amount between − and + (by the habit's
   step), a bar towards the day's target, keys for the target (rounded towards meeting it), skip and

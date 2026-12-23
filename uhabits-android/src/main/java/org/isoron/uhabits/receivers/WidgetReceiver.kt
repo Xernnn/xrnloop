@@ -74,6 +74,9 @@ class WidgetReceiver : BroadcastReceiver() {
                         data.date
                     )
                 }
+                // xrnloop: the reminder's + and Skip (XRNLOOP.md), on the day the reminder was for
+                ACTION_ADD_STEP -> controller.onStep(data!!.habit, data.date)
+                ACTION_SKIP -> controller.onSkip(data!!.habit, data.date)
                 ACTION_TOGGLE_REPETITION -> {
                     Log.d(
                         TAG,
@@ -115,8 +118,10 @@ class WidgetReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_ADD_REPETITION = "org.isoron.uhabits.ACTION_ADD_REPETITION"
+        const val ACTION_ADD_STEP = "org.isoron.uhabits.ACTION_ADD_STEP"
         const val ACTION_DISMISS_REMINDER = "org.isoron.uhabits.ACTION_DISMISS_REMINDER"
         const val ACTION_REMOVE_REPETITION = "org.isoron.uhabits.ACTION_REMOVE_REPETITION"
+        const val ACTION_SKIP = "org.isoron.uhabits.ACTION_SKIP"
         const val ACTION_TOGGLE_REPETITION = "org.isoron.uhabits.ACTION_TOGGLE_REPETITION"
         const val ACTION_UPDATE_WIDGETS_VALUE = "org.isoron.uhabits.ACTION_UPDATE_WIDGETS_VALUE"
         private const val TAG = "WidgetReceiver"

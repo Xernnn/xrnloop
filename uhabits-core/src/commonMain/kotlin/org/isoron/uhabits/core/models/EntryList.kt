@@ -70,6 +70,17 @@ open class EntryList {
         entriesByDate[entry.date] = entry
     }
 
+    /**
+     * xrnloop: [add], but only while the day still holds [old], that very entry and not one like
+     * it: whatever was written since, here or by sync, is another. Returns whether it went in.
+     */
+    @Synchronized
+    open fun replace(old: Entry, entry: Entry): Boolean {
+        if (get(entry.date) !== old) return false
+        add(entry)
+        return true
+    }
+
     /** xrnloop: [add] for many at once, which [SQLiteEntryList] writes in one transaction. */
     open fun addAll(entries: List<Entry>) {
         entries.forEach { add(it) }

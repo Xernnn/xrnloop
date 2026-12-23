@@ -411,20 +411,41 @@ function nextMtime(previous) {
 /**
  * A new value for a day. It keeps the day's note as stored now, which may have come from the
  * server since a sheet opened: nothing here writes a note since 2026-11-15, nor blanks one. Only
- * putting a day back (putBack) gives it the note it had, and the version it was made from.
+ * putting a day back (putBack, undo) gives it the note it had, and the version it was made from.
+ * Any other write that changes the day can be undone from a notice at the bottom.
  */
-function writeEntry(uuid, date, value, { notes, baseSeq } = {}) {
+function writeEntry(uuid, date, value, { notes, baseSeq, undoable = true } = {}) {
   const old = entriesOf(uuid).get(date);
   notes ??= old?.notes ?? "";
   const rec = { habit: uuid, date, value, notes, mtime: nextMtime(old?.mtime), ...(baseSeq == null ? {} : { baseSeq }) };
-  entriesOf(uuid).set(date, { value, notes, mtime: rec.mtime });
+  const made = { value, notes, mtime: rec.mtime };
+  entriesOf(uuid).set(date, made);
   summaries.delete(uuid);
   state.pending.entries = state.pending.entries.filter((e) => !(e.habit === uuid && e.date === date));
   state.pending.entries.push(rec);
   save(KEY_PENDING, state.pending);
   links.entered.set(uuid, Date.now()); // for the banner, if xrnrule now opens something
+  if (undoable && (value !== (old?.value ?? L.UNKNOWN) || notes !== (old?.notes ?? ""))) offerUndo(uuid, date, old, made);
   render();
   flush();
+}
+
+/** "Read · Done", with Undo, for a few seconds after a day is changed here (the phone's XrnUndo). */
+function offerUndo(uuid, date, before, made) {
+  const habit = state.habits.get(uuid);
+  if (!habit) return;
+  toast(`${habit.data.name || "Untitled"} · ${changeWord(habit, made)}`, { action: ["Undo", () => undo(uuid, date, before, made)] });
+}
+
+/**
+ * The day as it was before `made`, value and note: a write like any other. Only while the day
+ * still holds that write: a newer one, which sync may have brought since, stays, and one that
+ * hasn't reached here yet wins at the server (baseSeq).
+ */
+function undo(uuid, date, before, made) {
+  const now = entriesOf(uuid).get(date);
+  if (!now || now.mtime !== made.mtime || now.value !== made.value || now.notes !== made.notes) return toast("Changed since");
+  writeEntry(uuid, date, before?.value ?? L.UNKNOWN, { notes: before?.notes ?? "", baseSeq: now.seq, undoable: false });
 }
 
 function writeHabit(uuid, data, deleted = false) {
@@ -865,14 +886,14 @@ function render(fromServer = false) {
     renderQueued = false;
     const onlyData = dataOnly;
     dataOnly = true;
-    if (onlyData && (popover || press || flick)) return void (drawDeferred = true);
+    if (onlyData && (popover || press || flick || search?.composing)) return void (drawDeferred = true);
     if (onlyData && (lastRoute === "edit" || lastRoute === "new")) return;
     draw();
   });
 }
 
 function drawIfDeferred() {
-  if (!drawDeferred || popover || press || flick) return;
+  if (!drawDeferred || popover || press || flick || search?.composing) return;
   drawDeferred = false;
   render();
 }
@@ -913,6 +934,7 @@ window.addEventListener("hashchange", () => {
   shownHash = location.hash;
   closePopover();
   closeSheet();
+  search = null;
   render();
   window.scrollTo(0, 0);
 });
@@ -1062,22 +1084,24 @@ function listView() {
   const order = Array.from({ length: lay.days }, (_, i) => (prefs.todayRight ? today - (lay.days - 1 - i) : today - i));
   const gaps = order.map((d, i) => lay.days > 7 && i > 0 && weekOf(d) !== weekOf(order[i - 1]));
   const habits = visibleHabits();
+  const count = dayCount(today);
 
   const head = h("div", { class: "lrow head" },
-    h("div", { class: "who" }, h("span", { class: "today-label" }, h("b", {}, "Today"), lay.name >= 170 && dateDay.format(L.dayDate(today)))),
+    h("div", { class: "who" }, h("span", { class: "today-label" }, h("b", {}, "Today"), count.due > 0 && h("b", { class: "count" }, `${count.done}/${count.due}`), lay.name >= 170 && dayWeek.format(L.dayDate(today)))),
     lay.nums && h("div", { class: "nums" }, h("span", {}, "SCORE"), h("span", {}, "STREAK")),
     h("div", { class: "days" }, listHeads(order, gaps, today, lay.days > 7)));
 
   const anyArchived = [...state.habits.values()].some((x) => !x.deleted && x.data.archived);
   const list = habits.length
     ? h("div", { class: "list", style: { "--cell": `${lay.cell}px`, "--name": `${lay.name}px` } },
-      head, habits.map((habit) => habitRow(habit, order, gaps, lay)))
+      head, habits.map((habit) => habitRow(habit, order, gaps, lay)),
+      h("div", { class: "empty none", hidden: habits.some(found) }, "No habits found"))
     : h("div", { class: "empty" },
       h("p", {}, state.habits.size ? "All archived" : "No habits yet"),
       h("a", { class: "btn primary", href: "#/new" }, "New habit"));
 
   return h("div", {},
-    topBar("habits", newMenuButton()),
+    topBar("habits", search?.box, newMenuButton()),
     h("main", { class: "wrap" },
       list,
       anyArchived && h("div", { class: "foot" },
@@ -1086,6 +1110,66 @@ function listView() {
           onchange: (e) => { state.showArchived = e.target.checked; render(); },
         }), "Show archived"))));
 }
+
+// ---- finding a habit in the list: / --------------------------------------------------------
+
+/** The search while it is open: its box, kept across redraws, and whether an input method is mid-word. */
+let search = null;
+
+/** Whether the search leaves a habit in the list: its name or question holds the words, as on the phone (HabitMatcher). */
+function found(habit) {
+  const words = search?.box.value.trim().toLowerCase();
+  return !words || [habit.data.name, habit.data.question].some((text) => (text ?? "").toLowerCase().includes(words));
+}
+
+/** Opens the box in the bar, or goes back to it with its words picked, ready to be typed over. */
+function openSearch() {
+  if (!search) {
+    const box = h("input", {
+      type: "text", class: "find", placeholder: "Search", "aria-label": "Search", "data-key": "search", autocomplete: "off",
+      oninput: filterRows,
+      oncompositionstart: () => (search.composing = true),
+      oncompositionend: () => {
+        if (search) search.composing = false;
+        drawIfDeferred();
+      },
+      onkeydown: (e) => {
+        if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || !["Enter", "ArrowDown"].includes(e.key)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        focusToday();
+      },
+    });
+    search = { box, composing: false };
+    draw();
+  }
+  search.box.focus();
+  search.box.select();
+}
+
+function closeSearch() {
+  search = null;
+  draw();
+}
+
+/** Hides the rows in place: a redraw at every letter would take the box from an input method. */
+function filterRows() {
+  let any = false;
+  for (const row of document.querySelectorAll(".list .habitrow")) {
+    row.hidden = !found(state.habits.get(row.dataset.habit));
+    any ||= !row.hidden;
+  }
+  const none = document.querySelector(".list .none");
+  if (none) none.hidden = any;
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "/" || flick || sheet || popover || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.target instanceof Element && e.target.closest("input, textarea, select")) return;
+  if (!document.querySelector(".list")) return;
+  e.preventDefault(); // Firefox's own search in the page
+  openSearch();
+});
 
 function newMenuButton() {
   return h("button", {
@@ -1163,7 +1247,7 @@ function scoreRing(habit, score, size = 22, thickness = 3.5) {
 function habitRow(habit, order, gaps, lay) {
   const sm = summary(habit);
   const name = habit.data.name || "Untitled";
-  return h("div", { class: "lrow habitrow" + (habit.data.archived ? " archived" : ""), style: habitColors(habit) },
+  return h("div", { class: "lrow habitrow" + (habit.data.archived ? " archived" : ""), "data-habit": habit.uuid, hidden: !found(habit), style: habitColors(habit) },
     h("div", { class: "who", onclick: () => (location.hash = `#/habit/${habit.uuid}`), title: `${name} · ${L.describeFrequency(habit)}` },
       scoreRing(habit, sm.score),
       h("div", { class: "label" },
@@ -1423,23 +1507,29 @@ function moveOnList(at, [dr, dc], rows, cols) {
   return [clamp(at[0] + dr, 0, rows - 1), clamp(at[1] + dc, 0, cols - 1)];
 }
 
+/** The days on the list, a row for each habit the search leaves in it. */
+const listCells = () => [...document.querySelectorAll(".list .habitrow")].filter((row) => !row.hidden).map((row) => [...row.querySelectorAll(".cell")]);
+
+/** The keyboard to today's day of the first habit shown. */
+function focusToday() {
+  const [first] = listCells();
+  const today = `/${L.dayStr(L.todayNum())}`;
+  (first?.find((c) => c.dataset.key?.endsWith(today)) ?? first?.[0])?.focus();
+}
+
 // The arrows, or j k and h l, go between the habits and the days; the first goes to today on the
 // first habit. Only on the list, and not while a sheet, the keys or a menu are open.
 document.addEventListener("keydown", (e) => {
   const move = LIST_MOVES[e.key];
   if (!move || flick || sheet || popover || e.altKey || e.ctrlKey || e.metaKey) return;
   if (e.target instanceof Element && e.target.closest("input, textarea, select")) return;
-  const rows = [...document.querySelectorAll(".list .habitrow")].map((row) => [...row.querySelectorAll(".cell")]);
+  const rows = listCells();
   if (!rows.length || !rows[0].length) return;
   const cell = e.target instanceof Element ? e.target.closest(".habitrow .cell") : null;
   const r = cell ? rows.findIndex((cells) => cells.includes(cell)) : -1;
-  let next;
-  if (r >= 0) next = moveOnList([r, rows[r].indexOf(cell)], move, rows.length, rows[0].length);
-  else {
-    const today = `/${L.dayStr(L.todayNum())}`;
-    next = [0, Math.max(0, rows[0].findIndex((c) => c.dataset.key?.endsWith(today)))];
-  }
   e.preventDefault();
+  if (r < 0) return focusToday();
+  const next = moveOnList([r, rows[r].indexOf(cell)], move, rows.length, rows[0].length);
   rows[next[0]][next[1]]?.focus();
 });
 
@@ -1532,7 +1622,8 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (flick) closeFlick();
   else if (sheet) closeSheet();
-  else closePopover();
+  else if (popover) closePopover();
+  else if (search && !e.isComposing) closeSearch();
 });
 
 // ---- the sheet: a number day's amount (xrnnote/NoteSheet.kt) --------------------------------
@@ -2232,6 +2323,17 @@ function weekScore(habits, from, to) {
   return { met, possible, rate: possible ? met / possible : 0 };
 }
 
+/**
+ * How many of a day's habits are done, of those due: "5/8" at the top of the list. A skip leaves a
+ * habit out, and so does a goal already met without it (Loop's automatic tick). The phone's
+ * dayCount (WeekReview.kt) is the same, held to web/test/day-count-cases.json with this one.
+ */
+function dayCount(day = L.todayNum()) {
+  const due = [...state.habits.values()].filter((x) => !x.deleted && !x.data.archived)
+    .map((habit) => dayResult(habit, day)).filter((r) => r !== "skip" && r !== "auto");
+  return { done: due.filter(isDone).length, due: due.length };
+}
+
 const isDone = (result) => result === "met" || result === "auto";
 
 /**
@@ -2596,7 +2698,7 @@ function wouldChange(change) {
  */
 function putBack(change) {
   const { value, notes } = change.before ?? { value: L.UNKNOWN, notes: "" };
-  writeEntry(change.habit, change.date, value, { notes, baseSeq: entriesOf(change.habit).get(change.date)?.seq });
+  writeEntry(change.habit, change.date, value, { notes, baseSeq: entriesOf(change.habit).get(change.date)?.seq, undoable: false });
   toast("Put back");
 }
 
@@ -2674,4 +2776,4 @@ async function boot() {
 boot();
 
 // For web/test, which runs this file under node on stand-ins for a browser.
-export { blocksWeek, changesView, checkChoices, dayCell, dayContent, dayHeads, dayKey, distinctEvents, formHabit, listHeads, ingest, loginView, moveOnList, numberChoices, numberSheet, prefs, putBack, settingsPanel, signIn, state, tapDay, weekReview, weekScore };
+export { blocksWeek, changesView, checkChoices, dayCell, dayContent, dayCount, dayHeads, dayKey, distinctEvents, formHabit, listHeads, ingest, listView, loginView, moveOnList, numberChoices, numberSheet, openSearch, prefs, putBack, settingsPanel, signIn, state, tapDay, weekReview, weekScore };

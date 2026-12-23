@@ -1,0 +1,55 @@
+// "5/8" at the top of the list (app.js, dayCount), on the samples the phone's test reads too
+// (DayCountTest.kt), so the two agree. `now` is the time on the clock, `dayStart` the hour the
+// habit day begins.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fresh, made } from "./dom.mjs";
+import { openApp, store } from "./app.mjs";
+import * as L from "../loop.js";
+
+const cases = JSON.parse(readFileSync(new URL("day-count-cases.json", import.meta.url), "utf8"));
+const realNow = Date.now;
+
+test.beforeEach(() => store.clear());
+test.afterEach(() => {
+  Date.now = realNow;
+  L.setDayStartHour(0);
+});
+
+/** The app at a sample's moment, holding its habits. */
+async function at({ now, dayStart, habits }) {
+  Date.now = () => new Date(now).getTime();
+  const { app } = await openApp(
+    habits.map(({ days, ...data }, i) => ({ uuid: `h${i}`, data: { position: i, color: 8, unit: "", ...data } })),
+    habits.flatMap(({ days }, i) => Object.entries(days).map(([date, value]) => ({ habit: `h${i}`, date, value, notes: "" }))));
+  L.setDayStartHour(dayStart);
+  return app;
+}
+
+for (const sample of cases) {
+  test(sample.name, async () => {
+    const app = await at(sample);
+    assert.deepEqual(app.dayCount(), { done: sample.done, due: sample.due });
+  });
+}
+
+const shown = () => made.filter((n) => n.class === "count").map((n) => n.children.join(""));
+
+test("the list says it beside Today, and nothing when nothing is due", async () => {
+  document.documentElement.clientWidth = 1280;
+  const app = await at(cases[0]);
+  fresh();
+  app.listView();
+  assert.deepEqual(shown(), ["1/3"]);
+  app.state.habits.clear();
+  fresh();
+  app.listView();
+  assert.deepEqual(shown(), []);
+});
+
+test("a deleted habit isn't counted", async () => {
+  const app = await at(cases[0]);
+  app.state.habits.get("h2").deleted = true;
+  assert.deepEqual(app.dayCount(), { done: 1, due: 2 });
+});

@@ -580,6 +580,10 @@ class XrnSync(
                 if (day == getToday()) round.settled += habit
                 round.applied++
                 before.entries[key] = remote
+            } else if (snap.initialized && snap.entries[key]?.mtime != e.getLong("mtime")) {
+                // Written elsewhere too, and the same: from now on it's theirs as well, so an Undo
+                // here leaves it (EntryList.replace).
+                incoming.getOrPut(habit.originalEntries) { mutableListOf() } += Entry(day, remote.value, remote.notes)
             }
             snap.entries[key] = Stamped(remote, e.getLong("mtime"))
         }

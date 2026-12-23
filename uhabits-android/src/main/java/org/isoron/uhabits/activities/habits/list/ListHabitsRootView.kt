@@ -110,6 +110,7 @@ class ListHabitsRootView(
 
     override fun onModelChange() {
         updateEmptyView()
+        header.todayCount = listAdapter.todayCount // xrnloop
     }
 
     private fun setupControllers() {

@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DAY, openApp, store } from "./app.mjs";
+import "./dom.mjs"; // for the notice a change leaves
 
 const PREFS = "xrnloop.prefs";
 

@@ -12,6 +12,7 @@ export class FakeNode extends EventTarget {
     this.dataset = {};
     this.style = { setProperty() {} };
     this.text = "";
+    this.hidden = false;
     made.push(this);
   }
   get value() { return this.text; }

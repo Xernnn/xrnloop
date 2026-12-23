@@ -63,6 +63,9 @@ class HabitCardListAdapter(
         cache.cancelTasks()
     }
 
+    /** xrnloop: today's habits done, of those due (XRNLOOP.md). */
+    val todayCount get() = cache.todayCount
+
     fun hasNoHabit(): Boolean {
         return cache.hasNoHabit()
     }
