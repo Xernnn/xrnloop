@@ -36,6 +36,7 @@ import org.isoron.uhabits.activities.habits.show.ShowHabitActivity
 import org.isoron.uhabits.core.AppScope
 import org.isoron.uhabits.core.models.Habit
 import org.isoron.uhabits.inject.AppContext
+import org.isoron.uhabits.notifications.SnoozeDelayPickerActivity
 import org.isoron.uhabits.receivers.ReminderReceiver
 import org.isoron.uhabits.receivers.WidgetReceiver
 
@@ -123,13 +124,15 @@ class PendingIntentFactory(
             FLAG_IMMUTABLE or FLAG_UPDATE_CURRENT
         )
 
+    // xrnloop: the picker itself, not a broadcast that opens it: since Android 12 a receiver
+    // reached from a notification may not start an activity.
     fun snoozeNotification(habit: Habit): PendingIntent =
-        getBroadcast(
+        getActivity(
             context,
             0,
-            Intent(context, ReminderReceiver::class.java).apply {
+            Intent(context, SnoozeDelayPickerActivity::class.java).apply {
                 data = Uri.parse(habit.uriString)
-                action = ReminderReceiver.ACTION_SNOOZE_REMINDER
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             },
             FLAG_IMMUTABLE or FLAG_UPDATE_CURRENT
         )

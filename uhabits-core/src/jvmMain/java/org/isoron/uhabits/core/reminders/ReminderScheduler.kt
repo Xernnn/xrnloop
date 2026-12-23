@@ -124,8 +124,13 @@ open class ReminderScheduler(
     @Synchronized
     open fun snoozeReminder(habit: Habit, minutes: Long) {
         val now = DateUtils.applyTimezone(DateUtils.getLocalTime())
-        val snoozedUntil = now + minutes * 60 * 1000
-        widgetPreferences.setSnoozeTime(habit.id!!, snoozedUntil)
+        snoozeReminderUntil(habit, now + minutes * 60 * 1000)
+    }
+
+    /** xrnloop: kept, so that [scheduleAll] (every command and every reminder run it) keeps it too. */
+    @Synchronized
+    open fun snoozeReminderUntil(habit: Habit, time: Long) {
+        widgetPreferences.setSnoozeTime(habit.id!!, time)
         schedule(habit)
     }
 

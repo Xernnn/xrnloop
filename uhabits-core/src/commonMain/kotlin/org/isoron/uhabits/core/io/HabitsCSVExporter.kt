@@ -19,6 +19,7 @@
 package org.isoron.uhabits.core.io
 
 import org.isoron.platform.io.ZipWriter
+import org.isoron.platform.io.csvField
 import org.isoron.platform.io.csvLine
 import org.isoron.platform.io.format
 import org.isoron.platform.time.LocalDate
@@ -95,7 +96,7 @@ class HabitsCSVExporter(
             sb.append(date).append(delimiter)
             for (j in selectedHabits.indices) {
                 val score = format("%.4f", scores[j][i].value)
-                sb.append(score).append(delimiter)
+                sb.append(csvField(score)).append(delimiter)
             }
             sb.append("\n")
         }
@@ -124,7 +125,7 @@ class HabitsCSVExporter(
     private fun writeMultipleHabitsHeader(sb: StringBuilder) {
         sb.append("Date$delimiter")
         for (habit in selectedHabits) {
-            sb.append(habit.name).append(delimiter)
+            sb.append(csvField(habit.name)).append(delimiter)
         }
         sb.append("\n")
     }

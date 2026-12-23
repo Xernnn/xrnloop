@@ -20,11 +20,13 @@ package org.isoron.uhabits.notifications
 
 import android.app.AlertDialog
 import android.content.ContentUris
+import android.content.Intent
 import android.os.Bundle
 import android.text.format.DateFormat
 import android.view.View
 import android.widget.AdapterView
 import android.widget.AdapterView.OnItemClickListener
+import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentActivity
 import com.android.datetimepicker.time.RadialPickerLayout
 import com.android.datetimepicker.time.TimePickerDialog
@@ -35,6 +37,7 @@ import org.isoron.uhabits.activities.AndroidThemeSwitcher
 import org.isoron.uhabits.core.models.Habit
 import org.isoron.uhabits.core.ui.views.DarkTheme
 import org.isoron.uhabits.core.ui.views.LightTheme
+import org.isoron.uhabits.core.ui.views.Theme
 import org.isoron.uhabits.receivers.ReminderController
 import org.isoron.uhabits.utils.SystemUtils
 import java.util.Calendar
@@ -44,25 +47,28 @@ class SnoozeDelayPickerActivity : FragmentActivity(), OnItemClickListener {
     private var reminderController: ReminderController? = null
     private var dialog: AlertDialog? = null
     private var androidColor: Int = 0
+    private lateinit var appTheme: Theme
 
     override fun onCreate(bundle: Bundle?) {
         super.onCreate(bundle)
-        val intent = intent
-        if (intent == null) finish()
-        val app = applicationContext as HabitsApplication
-        val appComponent = app.component
+        val appComponent = (applicationContext as HabitsApplication).component
         val themeSwitcher = AndroidThemeSwitcher(this, appComponent.preferences)
         themeSwitcher.setTheme()
-
-        val data = intent.data
-        if (data == null) {
-            finish()
-        } else {
-            habit = appComponent.habitList.getById(ContentUris.parseId(data))
-        }
-        if (habit == null) finish()
-        androidColor = themeSwitcher.currentTheme.color(habit!!.color).toInt()
+        appTheme = themeSwitcher.currentTheme
         reminderController = appComponent.reminderController
+        showDelays()
+    }
+
+    private fun showDelays() {
+        val appComponent = (applicationContext as HabitsApplication).component
+        val habit = intent.data?.let { appComponent.habitList.getById(ContentUris.parseId(it)) }
+        if (habit == null) {
+            // Deleted since the reminder rang.
+            finish()
+            return
+        }
+        this.habit = habit
+        androidColor = appTheme.color(habit.color).toInt()
         dialog = AlertDialog.Builder(this)
             .setTitle(R.string.select_snooze_delay)
             .setItems(R.array.snooze_picker_names, null)
@@ -71,6 +77,17 @@ class SnoozeDelayPickerActivity : FragmentActivity(), OnItemClickListener {
         dialog!!.setOnDismissListener { finish() }
         dialog!!.show()
         SystemUtils.unlockScreen(this)
+    }
+
+    // xrnloop: one picker at a time (singleInstance). Left open and reached from another habit's
+    // reminder, it is that habit's instead of snoozing the first one.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        dialog?.setOnDismissListener(null)
+        dialog?.dismiss()
+        (supportFragmentManager.findFragmentByTag(TIME_PICKER) as? DialogFragment)?.dismissAllowingStateLoss()
+        showDelays()
     }
 
     private fun AndroidThemeSwitcher.setTheme() {
@@ -95,7 +112,7 @@ class SnoozeDelayPickerActivity : FragmentActivity(), OnItemClickListener {
             DateFormat.is24HourFormat(this),
             androidColor
         )
-        dialog.show(supportFragmentManager, "timePicker")
+        dialog.show(supportFragmentManager, TIME_PICKER)
     }
 
     override fun onItemClick(parent: AdapterView<*>?, view: View, position: Int, id: Long) {
@@ -111,5 +128,9 @@ class SnoozeDelayPickerActivity : FragmentActivity(), OnItemClickListener {
     override fun finish() {
         super.finish()
         overridePendingTransition(0, 0)
+    }
+
+    private companion object {
+        const val TIME_PICKER = "timePicker"
     }
 }

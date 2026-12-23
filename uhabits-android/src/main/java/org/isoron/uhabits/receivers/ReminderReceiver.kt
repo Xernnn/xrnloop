@@ -22,8 +22,6 @@ import android.content.BroadcastReceiver
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
-import android.os.Build
-import android.os.Build.VERSION.SDK_INT
 import android.util.Log
 import org.isoron.platform.time.LocalDate
 import org.isoron.platform.time.getToday
@@ -81,24 +79,6 @@ class ReminderReceiver : BroadcastReceiver() {
                     Log.d("ReminderReceiver", String.format("onDismiss habit=%d", habit.id))
                     reminderController.onDismiss(habit)
                 }
-                ACTION_SNOOZE_REMINDER -> {
-                    if (habit == null) return
-                    if (SDK_INT < Build.VERSION_CODES.S) {
-                        Log.d(
-                            "ReminderReceiver",
-                            String.format("onSnoozePressed habit=%d", habit.id)
-                        )
-                        reminderController.onSnoozePressed(habit, context)
-                    } else {
-                        Log.w(
-                            "ReminderReceiver",
-                            String.format(
-                                "onSnoozePressed habit=%d, should be deactivated in recent versions.",
-                                habit.id
-                            )
-                        )
-                    }
-                }
                 Intent.ACTION_BOOT_COMPLETED -> {
                     Log.d("ReminderReceiver", "onBootCompleted")
                     reminderController.onBootCompleted()
@@ -112,7 +92,6 @@ class ReminderReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_DISMISS_REMINDER = "org.isoron.uhabits.ACTION_DISMISS_REMINDER"
         const val ACTION_SHOW_REMINDER = "org.isoron.uhabits.ACTION_SHOW_REMINDER"
-        const val ACTION_SNOOZE_REMINDER = "org.isoron.uhabits.ACTION_SNOOZE_REMINDER"
         private const val TAG = "ReminderReceiver"
         var lastReceivedIntent: Intent? = null
             private set

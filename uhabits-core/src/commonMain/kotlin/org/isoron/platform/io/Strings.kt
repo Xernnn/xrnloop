@@ -57,12 +57,12 @@ fun parseCsvLine(line: String): List<String> {
     return result
 }
 
-fun csvLine(fields: Array<String>): String {
-    return fields.joinToString(",") { field ->
-        if (field.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) {
-            "\"${field.replace("\"", "\"\"")}\""
-        } else {
-            field
-        }
-    } + "\n"
-}
+fun csvLine(fields: Array<String>): String = fields.joinToString(",") { csvField(it) } + "\n"
+
+/** One field as CSV has it: in quotes when it holds a comma, a quote or a line break. */
+fun csvField(field: String): String =
+    if (field.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) {
+        "\"${field.replace("\"", "\"\"")}\""
+    } else {
+        field
+    }
