@@ -128,6 +128,17 @@ class WidgetBehaviorTest : BaseUnitTest() {
         verify(notCalled) { preferences.isSkipEnabled }
     }
 
+    // xrnloop: Skip on a reminder; the day's note stays.
+    @Test
+    fun testOnSkip() {
+        habit.originalEntries.add(Entry(today, Entry.NO, "kept"))
+        behavior.onSkip(habit, today)
+        verify {
+            commandRunner.run(CreateRepetitionCommand(habitList, habit, today, Entry.SKIP, "kept"))
+        }
+        verify { notificationTray.cancel(habit) }
+    }
+
     // xrnloop: the + on a reminder, by the habit's own step; a skipped or empty day counts as 0,
     // and the day's note stays.
     @Test

@@ -20,7 +20,14 @@
 package org.isoron.uhabits.notifications
 
 import android.app.Notification
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
 import org.isoron.platform.time.LocalDate
 import org.isoron.platform.time.resetToday
 import org.isoron.platform.time.setToday
@@ -44,6 +51,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
 
 /**
  * xrnloop: the reminder's own buttons, pressed once the next day has begun: they change the habit
@@ -103,5 +112,49 @@ class ReminderButtonsTest {
         press(water, "+0.25")
         assertEquals(2000, water.originalEntries.get(rang).value)
         assertEquals(Entry.UNKNOWN, water.originalEntries.get(next).value)
+    }
+
+    @Test
+    fun skipSkipsTheDayTheReminderWasFor() {
+        val walk = habit(HabitType.YES_NO)
+        walk.originalEntries.add(Entry(rang, Entry.NO, "kept"))
+        press(walk, app.getString(R.string.skip_day))
+        assertEquals(Entry(rang, Entry.SKIP, "kept"), walk.originalEntries.get(rang))
+        assertEquals(Entry.UNKNOWN, walk.originalEntries.get(next).value)
+    }
+
+    /**
+     * A yes/no reminder opened out, as Android builds it: Yes, No and Skip are its three buttons,
+     * and Snooze, a fourth, is beside the question and opens the picker.
+     */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [35], qualifiers = "w393dp-h873dp-xxhdpi")
+    fun openedOutItHasYesNoSkipAndSnooze() {
+        val walk = habit(HabitType.YES_NO).apply { question = "Did you walk today?" }
+        val built = Notification.Builder.recoverBuilder(app, notice(walk))
+        val view = built.createBigContentView().apply(app, FrameLayout(app))
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap).apply { drawColor(Color.WHITE) })
+        val dir = File(System.getProperty("xrnloop.shots") ?: "build/shots").apply { mkdirs() }
+        File(dir, "reminder-yesno.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val shown = texts(view)
+        for (text in listOf("Water", "Did you walk today?", "Yes", "No", "Skip", app.getString(R.string.snooze))) {
+            assertEquals("$text in $shown", 1, shown.count { it.equals(text, ignoreCase = true) })
+        }
+        view.findViewById<View>(R.id.xrnreminderSnooze).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(SnoozeDelayPickerActivity::class.java.name, shadowOf(app).nextStartedActivity.component!!.className)
+    }
+
+    private fun texts(view: View): List<String> = when (view) {
+        is ViewGroup -> (0 until view.childCount).flatMap { texts(view.getChildAt(it)) }
+        is TextView -> listOf(view.text.toString()).filter { view.isShown || view.visibility == View.VISIBLE }
+        else -> emptyList()
     }
 }

@@ -82,19 +82,22 @@ class SnoozeTest {
     private fun Notification.titles() = actions.map { it.title.toString() }
 
     private fun snooze(habit: Habit): Intent {
-        val action = notice(habit).actions.single { it.title == app.getString(R.string.snooze) }
-        assertTrue(action.actionIntent.isImmutable)
-        val shadow = shadowOf(action.actionIntent)
+        val notice = notice(habit)
+        val button = PendingIntentFactory(app, IntentFactory()).snoozeNotification(habit)
+        // A number habit's is among the three buttons; a yes/no habit's is beside the question.
+        if (habit.isNumerical) assertEquals(button, notice.actions.single { it.title == app.getString(R.string.snooze) }.actionIntent)
+        assertTrue(button.isImmutable)
+        val shadow = shadowOf(button)
         assertTrue("opened by a broadcast", shadow.isActivityIntent)
         return shadow.savedIntent
     }
 
     @Test
-    fun snoozeIsAmongTheThreeButtonsShown() {
+    fun theThreeButtonsShown() {
         val yes = app.getString(R.string.yes)
         val no = app.getString(R.string.no)
         val snooze = app.getString(R.string.snooze)
-        assertEquals(listOf(yes, no, snooze), notice(habit("Walk")).titles())
+        assertEquals(listOf(yes, no, app.getString(R.string.skip_day)), notice(habit("Walk")).titles())
         assertEquals(listOf("+1", app.getString(R.string.enter), snooze), notice(habit("Steps", HabitType.NUMERICAL)).titles())
     }
 

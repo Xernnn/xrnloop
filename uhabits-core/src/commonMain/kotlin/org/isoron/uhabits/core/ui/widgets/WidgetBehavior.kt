@@ -76,6 +76,12 @@ class WidgetBehavior(
         notificationTray.cancel(habit)
     }
 
+    /** xrnloop: Skip on a yes/no habit's reminder, on [date]; the day's note stays. */
+    fun onSkip(habit: Habit, date: LocalDate) {
+        notificationTray.cancel(habit)
+        setValue(habit, date, Entry.SKIP, habit.originalEntries.get(date).notes)
+    }
+
     /**
      * xrnloop: the + on a number habit's reminder, one of the habit's steps on [date], as the
      * list's flick adds it: from the day as stored now, an empty or skipped one counting as 0.
