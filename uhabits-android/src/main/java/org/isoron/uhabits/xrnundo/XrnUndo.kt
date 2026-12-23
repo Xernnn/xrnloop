@@ -21,6 +21,7 @@ package org.isoron.uhabits.xrnundo
 
 import android.app.Activity
 import android.view.View
+import com.google.android.material.snackbar.Snackbar
 import org.isoron.uhabits.R
 import org.isoron.uhabits.core.commands.Command
 import org.isoron.uhabits.core.commands.CommandRunner
@@ -43,6 +44,12 @@ class XrnUndo(
 ) {
     /** The undo under way, which isn't offered one of its own. */
     private var undoing: Command? = null
+
+    /**
+     * The latest notice. While it waits for the one before it to go, Material's queue only knows it by a weak
+     * reference, and without this one it could be gone before its turn, and its Undo with it.
+     */
+    private var latest: Snackbar? = null
 
     /** From the screen's own listener, so only while it is in front. */
     fun onCommandFinished(command: Command) {
@@ -70,6 +77,7 @@ class XrnUndo(
     private fun show(text: String, undo: (() -> Unit)? = null) {
         val bar = XrnSnackbar.make(activity, text, DURATION_MS, root = over()) ?: return
         if (undo != null) bar.setAction(R.string.xrnundo_undo) { undo() }
+        latest = bar
         bar.show()
     }
 

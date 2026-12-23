@@ -153,6 +153,22 @@ class XrnUndoTest {
     }
 
     @Test
+    fun aNoticeThatWaitsForTheOneBeforeItComes_whateverMemoryIsFreedMeanwhile() {
+        val walk = habit(Entry(day, Entry.NO, ""))
+        val page = Robolectric.buildActivity(ListHabitsActivity::class.java).setup().get()
+        flick(walk, Entry.YES_MANUAL)
+        until("the notice", page) { page.find("Walk · Done") != null }
+        flick(walk, Entry.SKIP)
+        val end = System.currentTimeMillis() + 10_000
+        while (page.find("Walk · Skipped") == null) {
+            assertTrue("the next notice never came: ${page.words()}", System.currentTimeMillis() < end)
+            shadowOf(Looper.getMainLooper()).runOneTask()
+            System.gc()
+        }
+        page.finish()
+    }
+
+    @Test
     fun whatSyncBringsMeanwhileStays_alsoTheSameValue() {
         app.getSharedPreferences(XrnSyncSettings.FILE, Context.MODE_PRIVATE).edit {
             putString(XrnSyncSettings.KEY_URL, "http://127.0.0.1:${http.port}/xrnloop")
