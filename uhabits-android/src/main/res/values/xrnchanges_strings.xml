@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- xrnloop only (XRNLOOP.md): the page of changes. English, not sent to Loop's translators. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="xrnchanges_title">Changes</string>
+    <string name="xrnchanges_yesterday">Yesterday</string>
+    <string name="xrnchanges_put_back">Put back</string>
+    <!-- The banner once a day has been put back. -->
+    <string name="xrnchanges_done">Put back</string>
+    <string name="xrnchanges_more">More</string>
+    <string name="xrnchanges_retry">Retry</string>
+    <string name="xrnchanges_none">No changes</string>
+    <string name="xrnchanges_offline">Offline</string>
+    <string name="xrnchanges_not_available">Not available</string>
+</resources>

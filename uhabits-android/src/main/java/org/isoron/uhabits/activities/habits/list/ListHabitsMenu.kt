@@ -34,6 +34,7 @@ import org.isoron.uhabits.core.ui.screens.habits.list.ListHabitsMenuBehavior
 import org.isoron.uhabits.inject.ActivityContext
 import org.isoron.uhabits.inject.ActivityScope
 import org.isoron.uhabits.utils.StyledResources
+import org.isoron.uhabits.xrnchanges.ChangesActivity
 import org.isoron.uhabits.xrnreview.WeekReviewActivity
 import org.isoron.uhabits.xrnsync.XrnSyncTrouble
 import org.isoron.uhabits.xrnwelcome.WelcomeActivity
@@ -145,6 +146,11 @@ class ListHabitsMenu(
 
             R.id.actionXrnReview -> {
                 WeekReviewActivity.open(activity)
+                return true
+            }
+
+            R.id.actionXrnChanges -> {
+                ChangesActivity.open(activity)
                 return true
             }
 
