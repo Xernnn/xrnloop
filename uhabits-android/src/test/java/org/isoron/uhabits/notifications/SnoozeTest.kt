@@ -48,6 +48,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowDialog
+import java.util.Calendar
 
 /** xrnloop: Snooze on a reminder, on Android 14 and 15, where a receiver may not open the picker. */
 @RunWith(RobolectricTestRunner::class)
@@ -143,5 +144,19 @@ class SnoozeTest {
         val list = (ShadowDialog.getLatestDialog() as AlertDialog).listView
         list.performItemClick(list, row, row.toLong())
         shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    // Any other reminder, edit or sync schedules every reminder again: a time picked by hand went
+    // back to the habit's usual one.
+    @Test
+    fun aTimePickedByHandOutlastsTheNextScheduling() {
+        val walk = habit("Walk")
+        val at = Calendar.getInstance().apply { add(Calendar.MINUTE, 90) }
+        component.reminderController.onSnoozeTimePicked(walk, at[Calendar.HOUR_OF_DAY], at[Calendar.MINUTE])
+        component.reminderController.onBootCompleted()
+        val alarm = shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms
+            .single { shadowOf(it.operation).savedIntent.data == snooze(walk).data }
+        val minutes = (alarm.triggerAtMs - System.currentTimeMillis()) / 60_000
+        assertTrue("$minutes minutes on", minutes in 88..90)
     }
 }
