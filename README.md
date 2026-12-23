@@ -80,7 +80,7 @@ The same pages at phone width in the dark theme.
   It signs in once and then carries an HttpOnly cookie, and a write that can't go out waits in the
   browser and is retried every 10 s. It also has a **weekly review** (on the phone too, from the
   list's menu), and the list works from the keyboard: the arrows or j k h l between habits and
-  days, Space to tick, + and − to step, Enter for the day's sheet.
+  days, Space to tick, + and − to step, Enter for the day's sheet, / to find a habit.
 - **Habits that tick themselves.** With a rules file, the server ticks a yes/no habit once a
   personal hub (xrnhub's read-only API) shows the day done: a weighing, hours of calendar events, a
   transaction entered, something done to the home inventory, or enough steps from the watch

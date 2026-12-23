@@ -104,6 +104,7 @@ svg { display: block; }
 .tabs .tab[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
 :root[data-theme="black"] .tabs .tab[aria-current="page"] { background: #3a3a40; }
 .spacer { flex: 1; }
+.bar .find { flex: 0 1 240px; min-width: 60px; width: auto; height: 38px; padding: 0 13px; border-radius: 11px; font-size: 14px; }
 .icon-btn, .app-link {
   flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 11px;
   background: none; color: var(--muted); cursor: pointer;
@@ -129,6 +130,7 @@ svg.stroke { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke
   .tabs .tab { padding: 5px 10px; font-size: 13.5px; }
   .icon-btn, .app-link { width: 34px; height: 34px; }
   .app-link .tile { width: 26px; height: 26px; }
+  .bar .find { min-width: 40px; height: 34px; padding: 0 9px; }
   .new-btn { height: 34px; padding: 0 11px 0 8px; margin-right: 2px; }
   .saving { display: none; }
 }
@@ -160,6 +162,7 @@ a.btn:hover { text-decoration: none; }
 .list { --cell: 48px; --name: 220px; margin-top: 4px; }
 .lrow { display: flex; align-items: stretch; min-height: 56px; }
 .lrow + .lrow { margin-top: 6px; }
+.lrow[hidden], .empty[hidden] { display: none; }
 .lrow.habitrow { background: var(--row); border: 1px solid var(--row-edge); border-radius: 16px; }
 .lrow.habitrow.archived { opacity: 0.55; }
 .lrow.head {
