@@ -26,6 +26,10 @@ import org.isoron.uhabits.core.models.Habit
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class CreateRepetitionCommandTest : BaseUnitTest() {
     private lateinit var command: CreateRepetitionCommand
@@ -66,5 +70,53 @@ class CreateRepetitionCommandTest : BaseUnitTest() {
         habit.originalEntries.add(Entry(today, Entry.YES_MANUAL, "old"))
         CreateRepetitionCommand(habitList, habit, today, Entry.NO, "").run()
         assertEquals("", habit.originalEntries.get(today).notes)
+    }
+
+    // xrnloop: Undo after a flick (XRNLOOP.md): exactly what the day held.
+    @Test
+    fun testUndoGivesTheDayBackWhatItHeld() {
+        for (held in listOf(Entry(today, Entry.SKIP, "ill"), Entry(today, 6250, "in the rain"), Entry(today, Entry.YES_MANUAL))) {
+            habit.originalEntries.add(held)
+            val write = CreateRepetitionCommand(habitList, habit, today, Entry.NO)
+            write.run()
+            assertTrue(write.changedTheDay)
+            write.undo()!!.run()
+            assertEquals(held, habit.originalEntries.get(today))
+        }
+    }
+
+    @Test
+    fun testUndoOnADayWithNoEntry() {
+        val empty = today.minus(300)
+        assertEquals(Entry.UNKNOWN, habit.originalEntries.get(empty).value)
+        val write = CreateRepetitionCommand(habitList, habit, empty, Entry.YES_MANUAL)
+        write.run()
+        write.undo()!!.run()
+        assertEquals(Entry(empty, Entry.UNKNOWN, ""), habit.originalEntries.get(empty))
+    }
+
+    @Test
+    fun testUndoLeavesWhatWasWrittenSince() {
+        // By sync, say: another value, or the same one, which is the other device's too now.
+        for (since in listOf(Entry(today, Entry.YES_MANUAL, "from the web"), Entry(today, Entry.NO, ""))) {
+            habit.originalEntries.add(Entry(today, Entry.SKIP))
+            val write = CreateRepetitionCommand(habitList, habit, today, Entry.NO)
+            write.run()
+            habit.originalEntries.add(since)
+            val undo = write.undo()!!
+            undo.run()
+            assertSame(since, habit.originalEntries.get(today))
+            assertNull(undo.made)
+            assertFalse(undo.changedTheDay)
+        }
+    }
+
+    @Test
+    fun testAWriteThatChangesNothing() {
+        habit.originalEntries.add(Entry(today, Entry.NO, "kept"))
+        val write = CreateRepetitionCommand(habitList, habit, today, Entry.NO)
+        write.run()
+        assertFalse(write.changedTheDay)
+        assertNull(CreateRepetitionCommand(habitList, habit, today, Entry.NO).undo(), "never ran")
     }
 }

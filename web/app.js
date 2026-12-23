@@ -411,20 +411,41 @@ function nextMtime(previous) {
 /**
  * A new value for a day. It keeps the day's note as stored now, which may have come from the
  * server since a sheet opened: nothing here writes a note since 2026-11-15, nor blanks one. Only
- * putting a day back (putBack) gives it the note it had, and the version it was made from.
+ * putting a day back (putBack, undo) gives it the note it had, and the version it was made from.
+ * Any other write that changes the day can be undone from a notice at the bottom.
  */
-function writeEntry(uuid, date, value, { notes, baseSeq } = {}) {
+function writeEntry(uuid, date, value, { notes, baseSeq, undoable = true } = {}) {
   const old = entriesOf(uuid).get(date);
   notes ??= old?.notes ?? "";
   const rec = { habit: uuid, date, value, notes, mtime: nextMtime(old?.mtime), ...(baseSeq == null ? {} : { baseSeq }) };
-  entriesOf(uuid).set(date, { value, notes, mtime: rec.mtime });
+  const made = { value, notes, mtime: rec.mtime };
+  entriesOf(uuid).set(date, made);
   summaries.delete(uuid);
   state.pending.entries = state.pending.entries.filter((e) => !(e.habit === uuid && e.date === date));
   state.pending.entries.push(rec);
   save(KEY_PENDING, state.pending);
   links.entered.set(uuid, Date.now()); // for the banner, if xrnrule now opens something
+  if (undoable && (value !== (old?.value ?? L.UNKNOWN) || notes !== (old?.notes ?? ""))) offerUndo(uuid, date, old, made);
   render();
   flush();
+}
+
+/** "Read · Done", with Undo, for a few seconds after a day is changed here (the phone's XrnUndo). */
+function offerUndo(uuid, date, before, made) {
+  const habit = state.habits.get(uuid);
+  if (!habit) return;
+  toast(`${habit.data.name || "Untitled"} · ${changeWord(habit, made)}`, { action: ["Undo", () => undo(uuid, date, before, made)] });
+}
+
+/**
+ * The day as it was before `made`, value and note: a write like any other. Only while the day
+ * still holds that write: a newer one, which sync may have brought since, stays, and one that
+ * hasn't reached here yet wins at the server (baseSeq).
+ */
+function undo(uuid, date, before, made) {
+  const now = entriesOf(uuid).get(date);
+  if (!now || now.mtime !== made.mtime || now.value !== made.value || now.notes !== made.notes) return toast("Changed since");
+  writeEntry(uuid, date, before?.value ?? L.UNKNOWN, { notes: before?.notes ?? "", baseSeq: now.seq, undoable: false });
 }
 
 function writeHabit(uuid, data, deleted = false) {
@@ -2677,7 +2698,7 @@ function wouldChange(change) {
  */
 function putBack(change) {
   const { value, notes } = change.before ?? { value: L.UNKNOWN, notes: "" };
-  writeEntry(change.habit, change.date, value, { notes, baseSeq: entriesOf(change.habit).get(change.date)?.seq });
+  writeEntry(change.habit, change.date, value, { notes, baseSeq: entriesOf(change.habit).get(change.date)?.seq, undoable: false });
   toast("Put back");
 }
 

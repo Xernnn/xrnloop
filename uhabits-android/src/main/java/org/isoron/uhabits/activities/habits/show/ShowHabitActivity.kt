@@ -57,6 +57,7 @@ import org.isoron.uhabits.utils.showMessage
 import org.isoron.uhabits.utils.showSendFileScreen
 import org.isoron.uhabits.widgets.WidgetUpdater
 import org.isoron.uhabits.xrnnote.NoteSheet
+import org.isoron.uhabits.xrnundo.XrnUndo
 
 class ShowHabitActivity : AppCompatActivity(), CommandRunner.Listener {
 
@@ -71,6 +72,7 @@ class ShowHabitActivity : AppCompatActivity(), CommandRunner.Listener {
     private val scope = CoroutineScope(Dispatchers.Main)
     private lateinit var presenter: ShowHabitPresenter
     private val screen = Screen()
+    private lateinit var undo: XrnUndo // xrnloop
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,6 +83,10 @@ class ShowHabitActivity : AppCompatActivity(), CommandRunner.Listener {
         preferences = appComponent.preferences
         commandRunner = appComponent.commandRunner
         widgetUpdater = appComponent.widgetUpdater
+        undo = XrnUndo(this, commandRunner) {
+            // Over the calendar's editor while that is open: it covers the page.
+            HistoryEditorDialog.currentDialog?.takeIf { it.isShowing }?.findViewById(android.R.id.content)
+        }
 
         themeSwitcher = AndroidThemeSwitcher(this, preferences)
         themeSwitcher.apply()
@@ -140,6 +146,7 @@ class ShowHabitActivity : AppCompatActivity(), CommandRunner.Listener {
 
     override fun onCommandFinished(command: Command) {
         screen.refresh()
+        undo.onCommandFinished(command)
     }
 
     inner class Screen : ShowHabitMenuPresenter.Screen, ShowHabitPresenter.Screen {

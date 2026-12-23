@@ -108,6 +108,8 @@ The same pages at phone width in the dark theme.
 - **Reminders you can answer.** A number habit's reminder has + by the habit's step ("+1") beside
   Enter, without opening anything; a yes/no habit's has Yes, No and Skip, with Later (snooze)
   beside the question. A button acts on the day the reminder was for, also after midnight.
+- **Undo** at the bottom for five seconds after a day is changed, on the phone and the web: the day
+  gets back what it held, value and note, unless something newer is on it.
 - **A day's sheet** in place of Loop's checkmark popup and number box: the habit's name and the day,
   then Done / Not done / Skip / Clear, or for a number the amount between − and + (by the habit's
   step), a bar towards the day's target, keys for the target (rounded towards meeting it), skip and

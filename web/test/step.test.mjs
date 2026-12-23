@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DAY, openApp, store } from "./app.mjs";
+import "./dom.mjs"; // for the notice a change leaves
 
 /** Run, at least 5 km a day, with `step` (none: a habit synced from before the step). */
 const open = (step, entries = [{ habit: "run", date: DAY, value: 4500, notes: "knee" }]) => openApp(

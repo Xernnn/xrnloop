@@ -75,6 +75,7 @@ import org.isoron.uhabits.utils.restartWithFade
 import org.isoron.uhabits.utils.showMessage
 import org.isoron.uhabits.utils.showSendFileScreen
 import org.isoron.uhabits.xrnnote.NoteSheet
+import org.isoron.uhabits.xrnundo.XrnUndo
 import org.isoron.uhabits.xrnwelcome.WelcomeActivity
 import java.io.File
 import java.io.IOException
@@ -109,6 +110,8 @@ class ListHabitsScreen(
 
     val activity = (context as AppCompatActivity)
 
+    private val undo = XrnUndo(activity, commandRunner) // xrnloop
+
     fun onAttached() {
         commandRunner.addListener(this)
     }
@@ -120,6 +123,7 @@ class ListHabitsScreen(
     override fun onCommandFinished(command: Command) {
         val msg = getExecuteString(command)
         if (msg != null) activity.showMessage(msg)
+        undo.onCommandFinished(command)
     }
 
     fun onResult(requestCode: Int, resultCode: Int, data: Intent?) {

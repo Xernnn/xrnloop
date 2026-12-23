@@ -203,18 +203,7 @@ class ChangesView(
     }
 
     /** A side for TalkBack: "Done", "6 km", "Not entered". */
-    private fun word(habit: Habit, said: DaySaid?): String {
-        val value = said?.value ?: Entry.UNKNOWN
-        if (habit.isNumerical && value >= 0 && value != Entry.SKIP) return "${(value / 1000.0).toShortString()} ${habit.unit}".trim()
-        return context.getString(
-            when (value) {
-                Entry.YES_MANUAL, Entry.YES_AUTO -> R.string.xrnreview_result_done
-                Entry.SKIP -> R.string.xrnreview_result_skip
-                Entry.NO -> R.string.xrnreview_result_no
-                else -> R.string.xrnreview_result_missed
-            }
-        )
-    }
+    private fun word(habit: Habit, said: DaySaid?): String = dayWord(context, habit, said?.value ?: Entry.UNKNOWN)
 
     // ---- small parts ----------------------------------------------------------------------
 
@@ -266,4 +255,17 @@ class ChangesView(
         private const val MATCH = LayoutParams.MATCH_PARENT
         private const val WRAP = LayoutParams.WRAP_CONTENT
     }
+}
+
+/** What a day holding [value] says, in words: "Done", "6 km", "Not entered". */
+fun dayWord(context: Context, habit: Habit, value: Int): String {
+    if (habit.isNumerical && value >= 0 && value != Entry.SKIP) return "${(value / 1000.0).toShortString()} ${habit.unit}".trim()
+    return context.getString(
+        when (value) {
+            Entry.YES_MANUAL, Entry.YES_AUTO -> R.string.xrnreview_result_done
+            Entry.SKIP -> R.string.xrnreview_result_skip
+            Entry.NO -> R.string.xrnreview_result_no
+            else -> R.string.xrnreview_result_missed
+        }
+    )
 }
