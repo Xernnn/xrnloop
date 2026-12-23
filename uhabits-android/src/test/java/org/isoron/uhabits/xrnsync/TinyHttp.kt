@@ -27,7 +27,7 @@ import kotlin.concurrent.thread
 
 /**
  * A made-up server for the sync's HTTP calls: one request per connection, answered by [answer]
- * from the path and the request's headers (lower-case names). The JDK's own HttpServer isn't on an
+ * from the path and the request's headers (lower-case names, and the address's query as "?"). The JDK's own HttpServer isn't on an
  * Android unit test's classpath.
  */
 class TinyHttp(private val answer: (path: String, headers: Map<String, String>) -> Pair<Int, ByteArray?>) {
@@ -40,8 +40,9 @@ class TinyHttp(private val answer: (path: String, headers: Map<String, String>) 
                 val client = runCatching { socket.accept() }.getOrNull() ?: break
                 client.use {
                     val input = BufferedInputStream(it.getInputStream())
-                    val path = line(input).split(" ").getOrElse(1) { "/" }.substringBefore('?')
-                    val headers = mutableMapOf<String, String>()
+                    val target = line(input).split(" ").getOrElse(1) { "/" }
+                    val path = target.substringBefore('?')
+                    val headers = mutableMapOf("?" to target.substringAfter('?', ""))
                     while (true) {
                         val header = line(input)
                         if (header.isEmpty()) break

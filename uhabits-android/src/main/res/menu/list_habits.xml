@@ -109,6 +109,13 @@
             android:title="@string/xrnreview_menu"
             app:showAsAction="never"/>
 
+        <!-- xrnloop: what days said before, to put one back (XRNLOOP.md). -->
+        <item
+            android:id="@+id/actionXrnChanges"
+            android:orderInCategory="40"
+            android:title="@string/xrnchanges_title"
+            app:showAsAction="never"/>
+
         <!-- xrnloop: reopen the welcome screen (XRNLOOP.md). -->
         <item
             android:id="@+id/actionXrnWelcome"

@@ -89,6 +89,7 @@ so the merge starts from where the fork did.
 | Updates from the sync server (2026-12-04), as xrnimg and xrnmail-android do: the server serves `GET /update/app.json` (versionCode, versionName, the APK's name, size and SHA-256) and the APK, from `<data>/update`, under the same login (401 for any name without it); `scripts/release.py` builds, checks (branch `xrnloop`, nothing uncommitted, a newer versionCode than the server's, package and the signer pinned in `~/.config/xrnloop/release.json`) and uploads over ssh, APK first and app.json last, each moved into place whole. Settings → **Update** looks once a process and on a tap, downloads and checks the APK (size, hash, package, build, signer) and installs it on a tap through the package installer (`REQUEST_INSTALL_PACKAGES`; the first time Android asks to allow installs from xrnloop) | `server/xrnloop-sync.py` (`update_file`), `scripts/release.py` (+ `test_release.py`), `xrnsync/XrnUpdates.kt` (`XrnUpdatesTest`), `xrnsync/XrnSyncPreferences.kt`, `AndroidManifest.xml` |
 | A mark on automatic ticks (2026-12-04): the server keeps which rule wrote an entry (`entries.auto`, sent as `"auto"`; see "Where a tick came from" below), and a yes/no day that still says what the rule wrote has Font Awesome's bolt, small, at its glyph's top right, in the list on the phone and in the web app. The phone keeps the marks apart from Loop's database (`files/xrnsync-auto.json`) | `server/xrnloop-sync.py` (`entry_doc`, `Store.apply(auto=)`), `xrnsync/XrnAutoMarks.kt` (`XrnAutoMarksTest`), `xrnsync/XrnSync.kt` (`applyRemote`), `activities/habits/list/views/CheckmarkButtonView.kt`, `CheckmarkPanelView.kt`, `HabitCardView.kt`; `web/app.js` (`dayContent`), `web/style.css`, `web/test/auto-mark.test.mjs` |
 | The week review on the phone (2026-12-09): the list's menu → **Review** opens the web app's Review page as a screen of its own: the week (‹ › a week back and forth, "This week", "Last week", "3 weeks ago"), the share of habit-days done in a ring with the change in points from the week before, perfect days, best and worst habit and the longest streak, then the habits × the week as blocks in each habit's colour (done, done by the goal, skipped, not done, not entered; done days next to each other join into one band, a number day shows its amount) with each habit's share, and each day's share as a bar under them. A habit's name opens its page; the page follows changes made or synced while it is open. The figures are worked out in `uhabits-core` exactly as `web/app.js` does them (`weekReview`, `weekScore`, `dayResult`), so the two agree on a week. xrnrule's side of the web page (blocked, unlocked, earned, bought) isn't on the phone: it comes from xrnrule-sync's event log on the server, and the phone only reads xrnrule's links provider, which has no history | `uhabits-core` `ui/screens/habits/review/WeekReview.kt` (`WeekReviewTest`, the web's review cases); `xrnreview/WeekReviewActivity.kt`, `xrnreview/WeekReviewView.kt`, `res/layout/xrnreview_activity.xml`, `res/values/xrnreview_strings.xml`, `res/drawable/xrn_ic_chevron_*.xml`, `res/menu/list_habits.xml` (`actionXrnReview`), `list/ListHabitsMenu.kt`, `AndroidManifest.xml`; `src/test/.../xrnreview/WeekReviewShotsTest.kt` (draws it, PNGs under `-Pshots=<dir>`) |
+| Changes on the phone (2026-12-23): the list's menu → **Changes** lists what days said before, for 60 days, as the web app's page does: a card for each day changes were made on, and in it the habit, the day it is about, before → after as the list draws a day (with the bolt where a server's rule wrote it), the time, and **Put back** where the day says something else now. The server keeps the changes ("Putting a day back", below), so the page asks it (`XrnSyncApi.history`), after a sync, so that a flick made a moment ago is there; without a network it says "Offline", and with an older server, or none set up, "Not available". Putting back runs the command a flick runs (`CreateRepetitionCommand`, with the note the day had), so widgets, xrnrule and the sync hear of it as they do of one | `xrnchanges/` (`ChangesActivity`, `ChangesView`, `Change`), in the review's `res/layout/xrnreview_activity.xml`, `res/values/xrnchanges_strings.xml`, `xrnsync/XrnSyncApi.kt` (`history`), `res/menu/list_habits.xml` (`actionXrnChanges`), `list/ListHabitsMenu.kt`, `AndroidManifest.xml`; `src/test/.../xrnchanges/` (`ChangeTest`, `ChangesActivityTest`; `ChangesShotsTest` draws it, PNGs under `-Pshots=<dir>`) |
 | Upstream fix: a skip keeps a number habit's streak going (2026-12-09, upstream `2ecabbb`, Loop 2.3.2). A skip is stored as 3, which a number habit read as an amount of 0.003, short of any "at least" target, so a skipped day ended the streak as a miss would; yes/no and "at most" habits already kept theirs. Now a skip counts into the streak whatever the habit's kind, on the phone and in the web app. xrnrule's `LoopRules.streaks` and xrnhub's `habit_streak` still end the run there | `uhabits-core` `models/StreakList.kt` (`StreakListTest`); `web/loop.js` (`computeStreaks`), `web/test/loop.test.mjs` |
 | The web app's list from the keyboard (2026-12-09): the arrows, or j k for the habits and h l for the days, go from day to day (the first press lands on today's day of the first habit); on a day, Space ticks it as a click does (a number day: the day's target when it is empty or skipped, empty again from exactly that, and any other amount left alone), + (or =) and − are the flick's up and down (a step for a number, ✓ and ✗ for yes/no), and Enter opens a number day's sheet or a yes/no day's keys, left open for the arrows. Only on the list, never in a field or while a sheet, the keys or a menu are open, and never with Ctrl, Alt or Meta. A sheet gives the keyboard back to the day it was opened from | `web/app.js` (`DAY_KEYS`, `dayKey`, `tickDay`, `LIST_MOVES`, `moveOnList`, `openSheet`, `closeSheet`), `web/style.css`, `web/test/keyboard.test.mjs`, `web/test/dom.mjs` |
 | A habit opens from a link (2026-12-11): `xrnloop://habit/<uuid>`, which xrnhub's search on the phone uses, opens that habit's page over what is open, or over the list when the app was closed. An id that isn't here opens the list. It only shows: a link can't tick, change or delete, and a web page can't open one (the filter isn't `BROWSABLE`). | `xrnopen/HabitLinkActivity.kt`, `AndroidManifest.xml`; `HabitLinkTest` |
@@ -260,6 +261,29 @@ The phone keeps the marks it has been sent in `files/xrnsync-auto.json` (habit u
 source and the value it was sent with), apart from Loop's database, so the mark needs no change to
 Loop's tables or backups; a day whose value has changed here since shows no bolt.
 
+### Putting a day back
+
+Since 2026-12-23 the server keeps what each day said before every change to it, for 60 days, so a
+wrong flick or a wrong automatic tick can be put back.
+
+- **Kept** in `entry_changes`, one row per accepted write that changes an entry's value or notes, in
+  the same transaction: before (none for a day's first entry), after, both with their `auto`, the
+  write's `seq`, and the server's own clock. Notes are kept though nothing shows them, so a put-back
+  returns the whole entry. Older rows are dropped about once a day, by a write.
+- **Not kept:** a write that changes nothing, and first entries that are a history arriving rather
+  than changes being made: with `ifAbsent`, with a stamp older than 60 days (an import's is 1, and
+  a phone sending everything again after a restore sends the stamps it had), or among more than 100
+  first entries in one request. An entry that replaces another is always kept. A rule raising its
+  own amount all day long (steps, cards) is one row that moves along.
+- **Read** with `GET /api/history?limit=N&before=<seq>&habit=<uuid>&date=<day>`: newest first, 100 at
+  a time (500 at most), without the habits since deleted.
+- **Put back** by the client, with an ordinary write of the old value and notes (`UNKNOWN` for
+  none), so it travels the usual feed, loses to a newer change and can itself be put back.
+- **Rules leave it so:** once a client has changed what a rule wrote for a day, that rule doesn't
+  write that day again, its closing included. A "no" set by hand on a day the rule never wrote is
+  still ticked. An amount put back on a number habit counts as entered by hand, as any other, so
+  its rule stops raising that day.
+
 ### The web app
 
 `web/` is the phone's list and habit page for a browser, with no build step. `loop.js` holds
@@ -289,6 +313,13 @@ unlocked per day, in the habits' columns; the most blocked apps and sites and th
 by block. `weekReview` and `blocksWeek` work the figures out (`web/test/review.test.mjs`); the
 phone's Review (from the list's menu) is the same page without xrnrule's side, its figures from
 `uhabits-core`'s `WeekReview.kt`, which follows `weekReview` line for line.
+
+The web app's **Changes** page (`#/changes`, a row in Settings) lists what "Putting a day back"
+above keeps, newest first under the day each change was made: the habit, the day it is about,
+before → after as the list draws a day (with the bolt where a rule wrote it), the time, and **Put
+back** where the day says something else now. It asks again whenever the feed has moved, so a
+put-back shows up as a change of its own. A put-back is queued like any write, with the note the day
+had and the `baseSeq` it was made from (`putBack`, `web/test/changes.test.mjs`).
 
 ```fish
 python3 -m unittest server/test_xrnloop_sync.py     # the store + HTTP

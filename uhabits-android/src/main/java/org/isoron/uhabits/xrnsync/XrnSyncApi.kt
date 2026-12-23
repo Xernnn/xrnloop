@@ -19,6 +19,7 @@
 
 package org.isoron.uhabits.xrnsync
 
+import org.isoron.uhabits.xrnchanges.Change
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -49,6 +50,15 @@ class XrnSyncApi(private val baseUrl: String, private val auth: String) {
     fun pull(since: Long, waitS: Int = 0, epoch: Long? = null): JSONObject {
         val wait = if (waitS > 0) "&wait=$waitS" else ""
         return request("GET", "/api/changes?since=$since$wait" + (epoch?.let { "&epoch=$it" } ?: ""), null, waitS * 1000)
+    }
+
+    /** A page of [history], newest first, and whether older ones follow. */
+    class History(val changes: List<Change>, val more: Boolean)
+
+    /** What days said before their last [limit] changes, or those before the change [before]. */
+    fun history(limit: Int, before: Long? = null): History {
+        val page = request("GET", "/api/history?limit=$limit" + (before?.let { "&before=$it" } ?: ""), null)
+        return History(page.getJSONArray("changes").objects().map(Change::fromJson), page.getBoolean("more"))
     }
 
     fun push(body: JSONObject): JSONObject = request("POST", "/api/changes", body)

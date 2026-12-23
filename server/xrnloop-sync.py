@@ -39,6 +39,13 @@ leaves out, so an older client (xrnloop) can't wipe fields it doesn't know (`ico
     GET  /api/changes?since=N[&epoch=E] -> {"seq", "more", "habits": [...], "entries": [...], "dayStartHour", "epoch"}
                                &wait=S long-polls up to S seconds for something newer; one
                                whose caller hangs up first ends there, unanswered.
+    GET  /api/history[?limit=N&before=S&habit=UUID&date=YYYY-MM-DD]
+                               -> {"changes": [{"seq", "at", "habit", "date",
+                                                "before": null | {"value", "notes", "auto"?},
+                                                "after": {"value", "notes", "auto"?}}], "more"}
+                               what days said before, for 60 days, newest first; `before` is the
+                               seq of the last one read. `at` is this server's clock (ms). A null
+                               `before` is a day that had no entry. See "Changes" below.
     POST /api/session          with Basic auth: sets the web app's login cookie (below); a
                                device token can't
     DELETE /api/session        signs the browser out, and ends its cookie on every server (below)
@@ -76,6 +83,16 @@ may add "baseSeq" to any record (see above). An entry's `auto` (2026-12-04) name
 wrote what it says now (below: "weight", "steps", ...) and is left out otherwise; a client never
 sets it, and its write that changes the entry's value or notes clears it.
 
+Changes. Every accepted write that changes what a day says (value or notes) leaves a row in
+`entry_changes`, in the same transaction, for HISTORY_DAYS: what it said before and after, and
+when. Putting a day back is no operation of its own: a client writes the old value and notes (a
+day that had none: UNKNOWN) as any change, with `baseSeq`, so every device gets it from the feed, a
+newer change wins, and it can be put back in turn. A day's first entry is left out where it is a
+history arriving, not a change being made: with ifAbsent, with a stamp older than HISTORY_DAYS (a
+phone sends an import with 1, and everything again after a restore with the stamps it had), or
+among more than HISTORY_BULK first entries in one request. An entry that replaces another always
+leaves its row. A rule raising its own amount through the day moves its one row along.
+
 Entry values are Loop's: UNKNOWN=-1, NO=0, YES_AUTO=1, YES_MANUAL=2, SKIP=3; numerical habits
 store the amount x1000.
 
@@ -100,7 +117,9 @@ or the phone's, whichever counted more, as the hub adds them up) or `cards` (the
 done in xrnlrn: none left in the decks that count, also when none was due). A day is the habit
 day, from dayStartHour to the next, but `steps` counts the calendar day the habit day is named
 for, from midnight to midnight, as the hub shows it. A tick is an ordinary entry (YES_MANUAL),
-written over "not entered" or "no", never over a tick or a skip, and it is never taken back. Only
+written over "not entered" or "no", never over a tick or a skip, and it is never taken back. Once
+a client has changed what a rule wrote for a day, that rule leaves the day alone, its closing too:
+a wrong tick you undo stays undone. Only
 today is written, while it is today: a day left unmet stays as it is, and a day that is over is
 never touched, whatever arrives later. One exception, for a rule that says `"missed": "no"`: as
 its day ends, a day with nothing entered is settled once, "no" if it was missed (a tick if it was
@@ -165,6 +184,12 @@ UNKNOWN, NO, YES_AUTO, YES_MANUAL, SKIP = -1, 0, 1, 2, 3  # an entry's value, as
 # The phone app's releases (scripts/release.py puts them in <data>/update): a plain file name, no path.
 UPDATE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(?:json|apk)")
 UPDATE_TYPES = {".json": "application/json; charset=utf-8", ".apk": "application/vnd.android.package-archive"}
+
+HISTORY_DAYS = 60  # how long a day's changes are kept, to be put back
+HISTORY_BULK = 100  # more first entries than this in one request are a history arriving, not changes
+HISTORY_PAGE = 100  # changes in an answer, unless it asks for fewer or more,
+HISTORY_PAGE_MAX = 500  # up to this
+DAY_MS = 86400 * 1000
 
 AUTO_EVERY_S = 120  # how often the habits that tick themselves are looked at
 AUTO_SOON_S = 15  # and those of AUTO_SOON, until they are ticked
@@ -703,6 +728,12 @@ CREATE TABLE IF NOT EXISTS habits(
 CREATE TABLE IF NOT EXISTS entries(
     habit TEXT NOT NULL, date TEXT NOT NULL, value INTEGER NOT NULL, notes TEXT NOT NULL DEFAULT '',
     mtime INTEGER NOT NULL, seq INTEGER NOT NULL, auto TEXT NOT NULL DEFAULT '', PRIMARY KEY(habit, date));
+CREATE TABLE IF NOT EXISTS entry_changes(
+    seq INTEGER PRIMARY KEY, at INTEGER NOT NULL, habit TEXT NOT NULL, date TEXT NOT NULL,
+    old_value INTEGER, old_notes TEXT NOT NULL DEFAULT '', old_auto TEXT NOT NULL DEFAULT '',
+    value INTEGER NOT NULL, notes TEXT NOT NULL DEFAULT '', auto TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS entry_changes_day ON entry_changes(habit, date);
+CREATE INDEX IF NOT EXISTS entry_changes_at ON entry_changes(at);
 CREATE INDEX IF NOT EXISTS habits_seq ON habits(seq);
 CREATE INDEX IF NOT EXISTS entries_seq ON entries(seq);
 """
@@ -780,6 +811,15 @@ def entry_doc(row):
     return doc
 
 
+def change_doc(row):
+    """A change as clients get it, from (seq, at, habit, date, old_value, old_notes, old_auto, value,
+    notes, auto): `before` is None for a day that had no entry."""
+    def said(value, notes, auto):
+        return {"value": value, "notes": notes, **({"auto": auto} if auto else {})}
+    return {"seq": row[0], "at": row[1], "habit": row[2], "date": row[3],
+            "before": None if row[4] is None else said(*row[4:7]), "after": said(*row[7:10])}
+
+
 class Store:
     """One user's habits. All access goes through `lock`; `changed` wakes long-polls."""
 
@@ -794,6 +834,7 @@ class Store:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.lock = threading.Lock()
         self.changed = threading.Condition(self.lock)
+        self.pruned = None  # when (ms) the changes past HISTORY_DAYS were last dropped
 
     def seq(self):
         row = self.db.execute("SELECT value FROM meta WHERE key='seq'").fetchone()
@@ -894,6 +935,8 @@ class Store:
                 accepted_habits.append({"uuid": uuid, "seq": seq})
             else:
                 rejected_habits.append(self._habit_row(uuid))
+        now = int(time.time() * 1000)
+        first = []  # the changes that are a day's first entry: kept below, unless they are a history arriving
         for e in body.get("entries") or []:
             habit = str(e["habit"])
             day = parse_day(e["date"]).isoformat()
@@ -901,12 +944,14 @@ class Store:
             value = int(e["value"])
             notes = str(e.get("notes") or "")
             mtime = int(e["mtime"])
-            row = self.db.execute("SELECT value, notes, mtime, seq FROM entries WHERE habit=? AND date=?",
+            row = self.db.execute("SELECT value, notes, mtime, seq, auto FROM entries WHERE habit=? AND date=?",
                                   (habit, day)).fetchone()
             if row is None:
                 seq = self._next_seq()
                 self.db.execute("INSERT INTO entries(habit, date, value, notes, mtime, seq, auto) VALUES(?,?,?,?,?,?,?)",
                                 (habit, day, value, notes, mtime, seq, auto))
+                if not if_absent and (value, notes) != (UNKNOWN, "") and mtime >= now - HISTORY_DAYS * DAY_MS:
+                    first.append((seq, now, habit, day, None, "", "", value, notes, auto))
                 accepted_entries.append({"habit": habit, "date": day, "seq": seq})
             elif (row[0], row[1]) == (value, notes):
                 # The same day again (a phone sending everything after a restore): it keeps `auto`.
@@ -917,13 +962,57 @@ class Store:
                 seq = self._next_seq()
                 self.db.execute("UPDATE entries SET value=?, notes=?, mtime=?, seq=?, auto=? WHERE habit=? AND date=?",
                                 (value, notes, mtime, seq, auto, habit, day))
+                self._note_change((seq, now, habit, day, row[0], row[1], row[4], value, notes, auto))
                 accepted_entries.append({"habit": habit, "date": day, "seq": seq})
             else:
                 rejected_entries.append(self._entry_row(habit, day))
+        if len(first) <= HISTORY_BULK:
+            for change in first:
+                self._note_change(change)
+        if self.pruned is None or abs(now - self.pruned) >= DAY_MS:
+            self.db.execute("DELETE FROM entry_changes WHERE at<?", (now - HISTORY_DAYS * DAY_MS,))
+            self.pruned = now
         self.db.commit()
         self.changed.notify_all()
         return {"seq": self.seq(), "rejected": {"habits": rejected_habits, "entries": rejected_entries},
                 "accepted": {"habits": accepted_habits, "entries": accepted_entries}}
+
+    def _note_change(self, change):
+        """Keeps what a day said before a write, and after (change_doc's row)."""
+        seq, now, habit, day, _, _, old_auto, value, notes, auto = change
+        if auto and old_auto == auto:
+            # A rule raising its own amount, all day long: one change, from what was there before it.
+            row = self.db.execute("SELECT seq, auto FROM entry_changes WHERE habit=? AND date=? "
+                                  "ORDER BY seq DESC LIMIT 1", (habit, day)).fetchone()
+            if row and row[1] == auto:
+                self.db.execute("UPDATE entry_changes SET seq=?, at=?, value=?, notes=? WHERE seq=?",
+                                (seq, now, value, notes, row[0]))
+                return
+        self.db.execute("INSERT INTO entry_changes(seq, at, habit, date, old_value, old_notes, old_auto, "
+                        "value, notes, auto) VALUES(?,?,?,?,?,?,?,?,?,?)", change)
+
+    def history(self, limit=HISTORY_PAGE, before=None, habit=None, day=None):
+        """A page of the changes to the days of habits not deleted, newest first."""
+        if limit < 1:
+            raise ValueError("limit must be 1 or more")
+        limit = min(limit, HISTORY_PAGE_MAX)
+        where, values = ["at>=?"], [int(time.time() * 1000) - HISTORY_DAYS * DAY_MS]
+        for test, value in (("seq<?", before), ("habit=?", habit), ("date=?", day)):
+            if value is not None:
+                where.append(test)
+                values.append(value)
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT seq, at, habit, date, old_value, old_notes, old_auto, value, notes, auto FROM entry_changes "
+                f"WHERE {' AND '.join(where)} AND habit IN (SELECT uuid FROM habits WHERE deleted=0) "
+                "ORDER BY seq DESC LIMIT ?", (*values, limit + 1)).fetchall()
+        return {"changes": [change_doc(r) for r in rows[:limit]], "more": len(rows) > limit}
+
+    def rule_overruled(self, habit, day, rule):
+        """Whether a client has changed what [rule] wrote for [habit] on [day]."""
+        with self.lock:
+            return self.db.execute("SELECT 1 FROM entry_changes WHERE habit=? AND date=? AND old_auto=? AND auto<>? "
+                                   "LIMIT 1", (habit, day, rule, rule)).fetchone() is not None
 
     def _habit_row(self, uuid):
         row = self.db.execute("SELECT uuid, data, mtime, deleted, seq FROM habits WHERE uuid=?", (uuid,)).fetchone()
@@ -1185,7 +1274,8 @@ def auto_round(store, rules, fetch, now, closes=True):
 
     [fetch] gets a hub path (with its query) as parsed JSON; [now] is this machine's time. Only
     the habit day [now] is in is written, while it lasts: a tick or a skip is left alone, and a
-    met day that says "no" or nothing is ticked. A day that is over keeps what it says, whatever
+    met day that says "no" or nothing is ticked, unless a client made it say so over what this rule
+    had written: the tick undone would be back two minutes later. A day that is over keeps what it says, whatever
     the hub knows of it since: the first version went back three days, and on its first half hour
     turned four days marked "no" by hand into ticks.
 
@@ -1249,6 +1339,8 @@ def auto_round(store, rules, fetch, now, closes=True):
                 stored = store.entry(yes_uuid, day.isoformat())
                 value = stored["value"] if stored else UNKNOWN
                 if value in (YES_AUTO, YES_MANUAL, SKIP) or (over and value != UNKNOWN):
+                    continue
+                if stored and store.rule_overruled(yes_uuid, day.isoformat(), rule["from"]):
                     continue
                 asked = hub(path, ranged, day)
                 met = None
@@ -1584,6 +1676,10 @@ class Handler(BaseHTTPRequestHandler):
                     self.close_connection = True
                     return self.log_message("caller left a long-poll after %.0fs", time.monotonic() - held)
                 return self.send_json(page)
+            if path == "/api/history":
+                return self.send_json(store.history(
+                    int(query.get("limit", HISTORY_PAGE)), int(query["before"]) if "before" in query else None,
+                    query.get("habit"), parse_day(query["date"]).isoformat() if "date" in query else None))
         except (KeyError, ValueError, OverflowError) as e:
             return self.send(400, f"bad request: {e}")
         self.send(404, "not found")
