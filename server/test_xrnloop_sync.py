@@ -299,6 +299,8 @@ class AutoTest(unittest.TestCase):
                              store.changes(0)["entries"][0], "an entry from before has no mark")
             srv.auto_round(store, [{"habit": "scale", "from": "weight"}], lambda path: self.weighed()["/api/v1/health/weight"], self.now)
             self.assertEqual("weight", store.entry("scale", "2026-11-14").get("auto"))
+            self.assertEqual([(None, YES_MANUAL)], store.db.execute("SELECT old_value, value FROM entry_changes").fetchall(),
+                             "the changes' table is made too")
             store.db.close()
             store = srv.Store(path)  # opened again: the column is there, and nothing is added twice
             self.assertEqual("weight", store.entry("scale", "2026-11-14").get("auto"))
@@ -501,6 +503,69 @@ class AutoTest(unittest.TestCase):
             self.assertEqual(([], 1), (wrote, len(problems)), buckets)
         self.assertIsNone(self.value("walk", "2026-11-14"))
 
+    def undo(self, habit="scale", day="2026-11-14", value=-1):
+        """What a client's "Put back" sends: the old value, made from the version it saw."""
+        stored = self.store.entry(habit, day)
+        self.store.apply({"entries": [{"habit": habit, "date": day, "value": value, "notes": stored["notes"],
+                                       "mtime": stored["mtime"] + 1, "baseSeq": stored["seq"]}]})
+
+    def test_a_tick_put_back_is_not_ticked_again(self):
+        rules = [{"habit": "scale", "from": "weight", "missed": "no"}]
+        for undone in (-1, NO):
+            with self.subTest(undone=undone):
+                self.round(rules, self.weighed())
+                self.assertEqual(YES_MANUAL, self.value("scale", "2026-11-14"))
+                self.undo(value=undone)
+                self.assertEqual(([], []), srv.auto_round(self.store, rules, self.fail, self.now))
+                self.assertEqual(undone, self.value("scale", "2026-11-14"))
+                self.store.db.execute("DELETE FROM entries")
+                self.store.db.execute("DELETE FROM entry_changes")
+
+    def test_a_tick_put_back_after_a_note_is_not_ticked_again(self):
+        rules = [{"habit": "scale", "from": "weight"}]
+        self.round(rules, self.weighed())
+        stored = self.store.entry("scale", "2026-11-14")
+        self.store.apply({"entries": [{**stored, "notes": "after a run", "mtime": stored["mtime"] + 1}]})
+        self.undo()
+        self.assertEqual(([], []), srv.auto_round(self.store, rules, self.fail, self.now))
+
+    def test_a_day_whose_tick_was_put_back_is_not_closed(self):
+        rules = [{"habit": "scale", "from": "weight", "missed": "no"}]
+        self.round(rules, self.weighed())
+        self.undo()
+        self.round(rules, self.weighed(), now=datetime.datetime(2026, 11, 15, 3, 1))
+        self.assertEqual(-1, self.value("scale", "2026-11-14"), "neither a tick nor a no")
+
+    def test_a_closing_put_back_is_not_written_again_while_another_rule_waits(self):
+        rules = [{"habit": "scale", "from": "weight", "missed": "no"}, {"habit": "spend", "from": "money", "missed": "no"}]
+        answers = {"/api/v1/health/weight": {"weighings": []}, "/api/v1/money/transactions": OSError("away")}
+        self.round(rules, answers)
+        morning = datetime.datetime(2026, 11, 15, 3, 1)
+        self.round(rules, answers, now=morning)
+        self.assertEqual(NO, self.value("scale", "2026-11-14"))
+        self.undo()
+        self.round(rules, answers, now=morning)
+        self.assertEqual(-1, self.value("scale", "2026-11-14"))
+
+    def test_a_no_set_by_hand_where_the_rule_never_wrote_is_still_ticked(self):
+        for value in (YES_MANUAL, NO):  # changed by hand, but never from what the rule wrote
+            self.store.apply({"entries": [{"habit": "scale", "date": "2026-11-14", "value": value, "notes": "", "mtime": 5 + value,
+                                           "baseSeq": (self.store.entry("scale", "2026-11-14") or {}).get("seq")}]})
+        self.round([{"habit": "scale", "from": "weight"}], self.weighed())
+        self.assertEqual(YES_MANUAL, self.value("scale", "2026-11-14"))
+
+    def test_an_amount_raised_all_day_is_one_change(self):
+        self.store.apply({"habits": [{"uuid": "walk", "mtime": 1, "data": {"name": "Steps", "type": 1}}]})
+        at = int(datetime.datetime(2026, 11, 14, 8).timestamp() * 1000)
+        with unittest.mock.patch.object(srv.time, "time", lambda: self.now.timestamp()):
+            for steps in (3000, 5000, 8000):
+                self.round([{"habit": "walk", "from": "steps"}], {"/api/v1/health/steps": {"buckets": [[at, steps]]}})
+            entry = self.store.entry("walk", "2026-11-14")
+            self.assertEqual([(entry["seq"], None, {"value": 8_000_000, "notes": "", "auto": "steps"})],
+                             [(c["seq"], c["before"], c["after"]) for c in self.store.history()["changes"]])
+            self.undo("walk", value=1000)
+            self.assertEqual([8_000_000, None], [(c["before"] or {}).get("value") for c in self.store.history()["changes"]])
+
     def test_a_habit_is_named_with_or_without_the_emoji_variation_mark(self):
         self.round([{"habit": "\u2696", "from": "weight"}], {"/api/v1/health/weight": {"weighings": [{"at": self.at(14, 8)}]}})
         self.assertEqual(YES_MANUAL, self.value("scale", "2026-11-14"))
@@ -635,6 +700,107 @@ class StoreTest(unittest.TestCase):
         self.assertEqual({"value": 7000, "seq": second},
                          {k: result["rejected"]["entries"][0][k] for k in ("value", "seq")})
         self.assertEqual(second, self.store.changes(0)["entries"][0]["seq"])
+
+    NOW = 1_800_000_000  # 2027-01-15, on the server's clock
+    DAY = 86400
+
+    def at(self, days=0):
+        """The server's clock [days] on."""
+        return unittest.mock.patch.object(srv.time, "time", lambda: self.NOW + days * self.DAY)
+
+    def made(self, value, days=0, **more):
+        """An entry stamped now, on the server's clock [days] on."""
+        return {**self.entry(value, (self.NOW + days * self.DAY) * 1000), **more}
+
+    def changes_kept(self, **asked):
+        return [(c["habit"], c["date"], (c["before"] or {}).get("value"), c["after"]["value"])
+                for c in self.store.history(**asked)["changes"]]
+
+    def history_habits(self, *names):
+        self.store.apply({"habits": [{"uuid": n, "mtime": 1, "data": {"name": n}} for n in names]})
+
+    def test_what_a_day_said_before_is_kept_newest_first(self):
+        self.history_habits("h1")
+        with self.at():
+            self.store.apply({"entries": [self.made(YES_MANUAL, notes="early")]})
+            seq = self.store.apply({"entries": [self.made(NO, 1)]})["seq"]
+            newest, first = self.store.history()["changes"]
+        self.assertEqual({"seq": seq, "at": self.NOW * 1000, "habit": "h1", "date": "2026-10-16",
+                          "before": {"value": YES_MANUAL, "notes": "early"}, "after": {"value": NO, "notes": ""}}, newest)
+        self.assertIsNone(first["before"], "the day had no entry")
+
+    def test_a_put_back_is_a_change_that_can_be_put_back(self):
+        self.history_habits("h1")
+        with self.at():
+            self.store.apply({"entries": [self.made(YES_MANUAL)]})
+            seq = self.store.apply({"entries": [self.made(NO, 1)]})["seq"]
+            self.store.apply({"entries": [self.made(YES_MANUAL, 0, baseSeq=seq)]})
+            self.assertEqual([("h1", "2026-10-16", NO, YES_MANUAL), ("h1", "2026-10-16", YES_MANUAL, NO),
+                              ("h1", "2026-10-16", None, YES_MANUAL)], self.changes_kept())
+
+    def test_a_write_that_changes_nothing_or_loses_is_no_change(self):
+        self.history_habits("h1")
+        with self.at():
+            self.store.apply({"entries": [self.made(YES_MANUAL)]})
+            self.store.apply({"entries": [self.made(YES_MANUAL, 1)]})  # the same again, newer
+            self.store.apply({"entries": [self.made(NO, -1)]})  # older: loses
+            self.store.apply({"entries": [self.made(-1, date="2026-10-15")]})  # a day cleared that said nothing
+            with self.assertRaises(KeyError):
+                self.store.apply({"entries": [self.made(SKIP, 2), {"habit": "h1"}]})  # fails half way
+            self.assertEqual([("h1", "2026-10-16", None, YES_MANUAL)], self.changes_kept())
+
+    def test_changes_are_dropped_after_60_days(self):
+        self.history_habits("h1")
+        with self.at():
+            self.store.apply({"entries": [self.made(YES_MANUAL)]})
+        with self.at(59):
+            self.assertEqual(1, len(self.changes_kept()))
+        with self.at(61):
+            self.assertEqual([], self.changes_kept(), "not shown, though no write has dropped it yet")
+            self.store.apply({"entries": [self.made(NO, 61)]})
+            self.assertEqual([(YES_MANUAL, NO)], self.store.db.execute("SELECT old_value, value FROM entry_changes").fetchall())
+
+    def test_a_history_arriving_is_not_a_list_of_changes(self):
+        self.history_habits("h1")
+        days = [(datetime.date(2024, 1, 1) + datetime.timedelta(days=n)).isoformat() for n in range(1200)]
+        with self.at():
+            # A new server and a phone with its habits: every day again, with the stamps they had.
+            self.store.apply({"entries": [self.made(YES_MANUAL, n - 1200, date=d) for n, d in enumerate(days)][:1150]})
+            self.store.apply({"entries": [self.made(YES_MANUAL, -100, date="2023-01-01"),
+                                          self.entry(YES_MANUAL, 1, "2023-01-02")]})  # an import's stamp
+            self.store.apply({"ifAbsent": True, "entries": [self.made(YES_MANUAL, date="2023-01-03")]})
+            self.assertEqual([], self.changes_kept()[10:], "no more than the few made lately")
+            self.store.db.execute("DELETE FROM entry_changes")
+            self.store.apply({"entries": [self.made(NO, date=f"2022-{1 + n // 28:02d}-{1 + n % 28:02d}") for n in range(101)]})
+            self.assertEqual([], self.changes_kept(), "more at once than anyone enters")
+            # What it replaces is still kept: that is what would be lost.
+            self.store.apply({"entries": [self.made(SKIP, 1, date=d) for d in days[:150]]})
+            self.assertEqual(150, len(self.changes_kept(limit=500)))
+            # Two weeks without signal are changes.
+            self.store.db.execute("DELETE FROM entry_changes")
+            self.store.apply({"entries": [self.made(NO, -n % 14, date=f"2021-{1 + n // 28:02d}-{1 + n % 28:02d}") for n in range(90)]})
+            self.assertEqual(90, len(self.changes_kept()))
+
+    def test_history_pages_and_asks_for_one_habit_or_day(self):
+        self.history_habits("h1", "h2")
+        with self.at():
+            for n in range(1, 6):
+                self.store.apply({"entries": [self.made(n * 1000, date=f"2026-10-{n:02d}", habit="h2" if n == 3 else "h1")]})
+            page = self.store.history(limit=2)
+            self.assertEqual(([5000, 4000], True), ([c["after"]["value"] for c in page["changes"]], page["more"]))
+            page = self.store.history(limit=3, before=page["changes"][-1]["seq"])
+            self.assertEqual(([3000, 2000, 1000], False), ([c["after"]["value"] for c in page["changes"]], page["more"]))
+            self.assertEqual([("h2", "2026-10-03", None, 3000)], self.changes_kept(habit="h2"))
+            self.assertEqual([("h1", "2026-10-04", None, 4000)], self.changes_kept(habit="h1", day="2026-10-04"))
+            with unittest.mock.patch.object(srv, "HISTORY_PAGE_MAX", 4):
+                self.assertEqual(4, len(self.changes_kept(limit=1000)), "no page is longer than this")
+
+    def test_the_changes_of_a_deleted_habit_are_not_offered(self):
+        self.history_habits("h1", "h2")
+        with self.at():
+            self.store.apply({"entries": [self.made(YES_MANUAL), self.made(YES_MANUAL, habit="h2")]})
+            self.store.apply({"habits": [{"uuid": "h1", "mtime": 9, "deleted": True}]})
+            self.assertEqual(["h2"], [c[0] for c in self.changes_kept()])
 
     def test_a_client_past_the_seq_gets_everyone_a_new_epoch(self):
         self.store.apply({"entries": [self.entry(YES_MANUAL, 1)]})
@@ -898,6 +1064,24 @@ class HttpTest(unittest.TestCase):
         feed = json.loads(text)
         self.assertEqual(["abc"], [h["uuid"] for h in feed["habits"]])
         self.assertEqual([("2026-10-16", YES_MANUAL)], [(e["date"], e["value"]) for e in feed["entries"]])
+
+    def test_history_needs_the_login_and_refuses_what_is_no_number_or_day(self):
+        def forget():  # the other tests share this account
+            for table, key in (("habits", "uuid"), ("entries", "habit"), ("entry_changes", "habit")):
+                srv.stores["alex"].db.execute(f"DELETE FROM {table} WHERE {key}='undo'")
+            srv.stores["alex"].db.commit()
+
+        self.addCleanup(forget)
+        self.request("/api/changes", {"habits": [{"uuid": "undo", "mtime": 1, "data": {"name": "Plank"}}], "entries": [
+            {"habit": "undo", "date": "2026-10-16", "value": YES_MANUAL, "mtime": int(time.time() * 1000)}]})
+        _, text, _ = self.request("/xrnloop/api/history?habit=undo&date=2026-10-16&limit=1")
+        page = json.loads(text)
+        self.assertFalse(page["more"])
+        self.assertEqual([("undo", None, {"value": YES_MANUAL, "notes": ""})],
+                         [(c["habit"], c["before"], c["after"]) for c in page["changes"]])
+        self.assertEqual(401, self.status_of("/api/history", password="wrong"))
+        for bad in ("limit=x", "limit=0", "limit=-1", "before=x", "before=99999999999999999999", "date=today", "date=2026-02-30"):
+            self.assertEqual(400, self.status_of(f"/api/history?{bad}"), bad)
 
     def status_of(self, path, **kw):
         try:

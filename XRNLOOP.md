@@ -260,6 +260,29 @@ The phone keeps the marks it has been sent in `files/xrnsync-auto.json` (habit u
 source and the value it was sent with), apart from Loop's database, so the mark needs no change to
 Loop's tables or backups; a day whose value has changed here since shows no bolt.
 
+### Putting a day back
+
+Since 2026-12-23 the server keeps what each day said before every change to it, for 60 days, so a
+wrong flick or a wrong automatic tick can be put back.
+
+- **Kept** in `entry_changes`, one row per accepted write that changes an entry's value or notes, in
+  the same transaction: before (none for a day's first entry), after, both with their `auto`, the
+  write's `seq`, and the server's own clock. Notes are kept though nothing shows them, so a put-back
+  returns the whole entry. Older rows are dropped about once a day, by a write.
+- **Not kept:** a write that changes nothing, and first entries that are a history arriving rather
+  than changes being made: with `ifAbsent`, with a stamp older than 60 days (an import's is 1, and
+  a phone sending everything again after a restore sends the stamps it had), or among more than 100
+  first entries in one request. An entry that replaces another is always kept. A rule raising its
+  own amount all day long (steps, cards) is one row that moves along.
+- **Read** with `GET /api/history?limit=N&before=<seq>&habit=<uuid>&date=<day>`: newest first, 100 at
+  a time (500 at most), without the habits since deleted.
+- **Put back** by the client, with an ordinary write of the old value and notes (`UNKNOWN` for
+  none), so it travels the usual feed, loses to a newer change and can itself be put back.
+- **Rules leave it so:** once a client has changed what a rule wrote for a day, that rule doesn't
+  write that day again, its closing included. A "no" set by hand on a day the rule never wrote is
+  still ticked. An amount put back on a number habit counts as entered by hand, as any other, so
+  its rule stops raising that day.
+
 ### The web app
 
 `web/` is the phone's list and habit page for a browser, with no build step. `loop.js` holds
