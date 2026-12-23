@@ -18,10 +18,6 @@
  */
 package org.isoron.uhabits.receivers
 
-import android.annotation.SuppressLint
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import me.tatarka.inject.annotations.Inject
 import org.isoron.platform.time.DateUtils
 import org.isoron.platform.time.LocalDate
@@ -31,7 +27,6 @@ import org.isoron.uhabits.core.preferences.Preferences
 import org.isoron.uhabits.core.reminders.ReminderScheduler
 import org.isoron.uhabits.core.ui.NotificationTray
 import org.isoron.uhabits.core.utils.MidnightTimer
-import org.isoron.uhabits.notifications.SnoozeDelayPickerActivity
 
 @Inject
 @AppScope
@@ -57,10 +52,6 @@ class ReminderController(
         reminderScheduler.scheduleAll()
     }
 
-    fun onSnoozePressed(habit: Habit, context: Context) {
-        showSnoozeDelayPicker(habit, context)
-    }
-
     fun onSnoozeDelayPicked(habit: Habit, delayInMinutes: Int) {
         reminderScheduler.snoozeReminder(habit, delayInMinutes.toLong())
         notificationTray.cancel(habit)
@@ -80,16 +71,5 @@ class ReminderController(
         } else {
             notificationTray.cancel(habit)
         }
-    }
-
-    // xrnloop: only reached below Android 12 (ReminderReceiver, which is also the only place the
-    // Snooze action is shown), where closing the shade needs no permission.
-    @SuppressLint("MissingPermission")
-    private fun showSnoozeDelayPicker(habit: Habit, context: Context) {
-        context.sendBroadcast(Intent(Intent.ACTION_CLOSE_SYSTEM_DIALOGS))
-        val intent = Intent(context, SnoozeDelayPickerActivity::class.java)
-        intent.data = Uri.parse(habit.uriString)
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
     }
 }
