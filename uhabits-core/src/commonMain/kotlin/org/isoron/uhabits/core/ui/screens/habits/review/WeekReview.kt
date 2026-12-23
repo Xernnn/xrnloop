@@ -124,6 +124,18 @@ fun dayResult(habit: Habit, day: LocalDate): DayResult {
     }
 }
 
+/**
+ * How many of a day's habits are done, "5/8" at the top of the list: of those due on [day]. A skip
+ * leaves a habit out, and so does a goal already met without it ("3 times a week", done three
+ * times: Loop's automatic tick). A habit ticked anyway counts as any other. The web app's
+ * `dayCount` (web/app.js) is the same, held to web/test/day-count-cases.json with this one.
+ */
+fun dayCount(habits: Iterable<Habit>, day: LocalDate): Share {
+    val due = habits.filter { !it.isArchived }.map { dayResult(it, day) }
+        .filter { it != DayResult.SKIP && it != DayResult.AUTO }
+    return Share(due.count { it.isDone }, due.size)
+}
+
 /** Done of possible habit-days from [from] to [to], for the change from the week before. */
 fun weekScore(habits: List<Habit>, from: LocalDate, to: LocalDate, today: LocalDate): Share {
     var done = 0

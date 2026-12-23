@@ -32,6 +32,8 @@ import org.isoron.uhabits.core.models.HabitList.Order
 import org.isoron.uhabits.core.models.HabitMatcher
 import org.isoron.uhabits.core.tasks.Task
 import org.isoron.uhabits.core.tasks.TaskRunner
+import org.isoron.uhabits.core.ui.screens.habits.review.Share
+import org.isoron.uhabits.core.ui.screens.habits.review.dayCount
 
 /**
  * A HabitCardListCache fetches and keeps a cache of all the data necessary to
@@ -63,6 +65,11 @@ class HabitCardListCache(
     private val data: CacheData
     private var filteredHabits: HabitList
     private val taskRunner: TaskRunner
+
+    /** xrnloop: today's habits done, of those due; all of them, whatever the list hides. */
+    @get:Synchronized
+    var todayCount = Share(0, 0)
+        private set
 
     @Synchronized
     fun cancelTasks() {
@@ -274,6 +281,7 @@ class HabitCardListCache(
         private val targetId: Long?
         private var isCancelled = false
         private var runner: TaskRunner? = null
+        private var count: Share? = null
 
         constructor() {
             newData = CacheData()
@@ -298,6 +306,7 @@ class HabitCardListCache(
             newData.copyCheckmarksFrom(data)
             newData.copyNoteIndicatorsFrom(data)
             val today = getToday()
+            count = dayCount(allHabits, today)
             val dateFrom = today.minus(checkmarkCount - 1)
             if (runner != null) runner!!.publishProgress(this, -1)
             for (position in newData.habits.indices) {
@@ -325,6 +334,7 @@ class HabitCardListCache(
         @Synchronized
         override fun onPostExecute() {
             currentFetchTask = null
+            count?.let { todayCount = it }
             listener.onRefreshFinished()
         }
 

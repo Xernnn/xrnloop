@@ -1062,9 +1062,10 @@ function listView() {
   const order = Array.from({ length: lay.days }, (_, i) => (prefs.todayRight ? today - (lay.days - 1 - i) : today - i));
   const gaps = order.map((d, i) => lay.days > 7 && i > 0 && weekOf(d) !== weekOf(order[i - 1]));
   const habits = visibleHabits();
+  const count = dayCount(today);
 
   const head = h("div", { class: "lrow head" },
-    h("div", { class: "who" }, h("span", { class: "today-label" }, h("b", {}, "Today"), lay.name >= 170 && dateDay.format(L.dayDate(today)))),
+    h("div", { class: "who" }, h("span", { class: "today-label" }, h("b", {}, "Today"), count.due > 0 && h("b", { class: "count" }, `${count.done}/${count.due}`), lay.name >= 170 && dayWeek.format(L.dayDate(today)))),
     lay.nums && h("div", { class: "nums" }, h("span", {}, "SCORE"), h("span", {}, "STREAK")),
     h("div", { class: "days" }, listHeads(order, gaps, today, lay.days > 7)));
 
@@ -2232,6 +2233,17 @@ function weekScore(habits, from, to) {
   return { met, possible, rate: possible ? met / possible : 0 };
 }
 
+/**
+ * How many of a day's habits are done, of those due: "5/8" at the top of the list. A skip leaves a
+ * habit out, and so does a goal already met without it (Loop's automatic tick). The phone's
+ * dayCount (WeekReview.kt) is the same, held to web/test/day-count-cases.json with this one.
+ */
+function dayCount(day = L.todayNum()) {
+  const due = [...state.habits.values()].filter((x) => !x.deleted && !x.data.archived)
+    .map((habit) => dayResult(habit, day)).filter((r) => r !== "skip" && r !== "auto");
+  return { done: due.filter(isDone).length, due: due.length };
+}
+
 const isDone = (result) => result === "met" || result === "auto";
 
 /**
@@ -2674,4 +2686,4 @@ async function boot() {
 boot();
 
 // For web/test, which runs this file under node on stand-ins for a browser.
-export { blocksWeek, changesView, checkChoices, dayCell, dayContent, dayHeads, dayKey, distinctEvents, formHabit, listHeads, ingest, loginView, moveOnList, numberChoices, numberSheet, prefs, putBack, settingsPanel, signIn, state, tapDay, weekReview, weekScore };
+export { blocksWeek, changesView, checkChoices, dayCell, dayContent, dayCount, dayHeads, dayKey, distinctEvents, formHabit, listHeads, ingest, listView, loginView, moveOnList, numberChoices, numberSheet, prefs, putBack, settingsPanel, signIn, state, tapDay, weekReview, weekScore };

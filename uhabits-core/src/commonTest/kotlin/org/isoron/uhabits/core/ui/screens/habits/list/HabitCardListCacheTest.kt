@@ -23,10 +23,13 @@ import dev.mokkery.resetCalls
 import dev.mokkery.verify
 import dev.mokkery.verifyNoMoreCalls
 import org.isoron.platform.time.LocalDate
+import org.isoron.platform.time.getToday
 import org.isoron.uhabits.core.BaseUnitTest
 import org.isoron.uhabits.core.commands.CreateRepetitionCommand
 import org.isoron.uhabits.core.commands.DeleteHabitsCommand
 import org.isoron.uhabits.core.models.Entry
+import org.isoron.uhabits.core.models.HabitMatcher
+import org.isoron.uhabits.core.ui.screens.habits.review.Share
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -66,6 +69,20 @@ class HabitCardListCacheTest : BaseUnitTest() {
         verify { listener.onItemRemoved(0) }
         verify { listener.onRefreshFinished() }
         assertEquals(9, cache.habitCount)
+    }
+
+    // xrnloop: "5/8" over the list (XRNLOOP.md) counts what the list hides too.
+    @Test
+    fun testTodayCountFollowsTicks_andTheHiddenHabitsCount() {
+        habitList.removeAll()
+        val habits = (0..2).map { fixtures.createEmptyHabit().also(habitList::add) }
+        cache.setFilter(HabitMatcher(isCompletedAllowed = false))
+        cache.refreshAllHabits()
+        assertEquals(Share(0, 3), cache.todayCount)
+        commandRunner.run(CreateRepetitionCommand(habitList, habits[0], getToday(), Entry.YES_MANUAL))
+        assertEquals(Share(1, 3), cache.todayCount)
+        commandRunner.run(CreateRepetitionCommand(habitList, habits[1], getToday(), Entry.SKIP))
+        assertEquals(Share(1, 2), cache.todayCount)
     }
 
     @Test
