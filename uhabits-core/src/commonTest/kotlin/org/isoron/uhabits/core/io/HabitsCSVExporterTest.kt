@@ -20,6 +20,7 @@ package org.isoron.uhabits.core.io
 
 import kotlinx.coroutines.test.runTest
 import org.isoron.platform.io.ZipReader
+import org.isoron.platform.io.parseCsvLine
 import org.isoron.uhabits.core.BaseUnitTest
 import org.isoron.uhabits.core.models.Habit
 import kotlin.test.BeforeTest
@@ -62,6 +63,25 @@ class HabitsCSVExporterTest : BaseUnitTest() {
             assertNotNull(entry, "$file should exist in zip")
             val expected = fileOpener.openResourceFile("csv_export/$file").lines()
             assertEquals(expected, entry.content.trimEnd().lines(), "content mismatch for $file")
+        }
+    }
+
+    // xrnloop: "Stretch, 10 min" was two columns in the header and one in every row below it.
+    @Test
+    fun aHabitsNameIsOneColumnOfTheCombinedFiles() = runTest {
+        habitList.getByPosition(0).name = "Stretch, 10 min"
+        habitList.getByPosition(1).name = "Read \"Dune\""
+        habitList.add(fixtures.createEmptyHabit().apply { name = "Two\nlines" })
+        val selected = habitList.toList()
+        val entries = ZipReader(HabitsCSVExporter(habitList, selected).writeArchive()).entries()
+        for (file in listOf("Checkmarks.csv", "Scores.csv")) {
+            val content = entries.single { it.name == file }.content
+            val header = "Date,\"Read \"\"Dune\"\"\",\"Stretch, 10 min\",\"Two\nlines\",\n"
+            assertTrue(content.startsWith(header), content.take(80))
+            assertEquals(listOf("Date") + selected.map { it.name } + "", parseCsvLine(header.trimEnd('\n')))
+            for (row in content.removePrefix(header).trimEnd().lines()) {
+                assertEquals(5, parseCsvLine(row).size, row)
+            }
         }
     }
 }
