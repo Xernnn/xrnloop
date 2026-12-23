@@ -36,10 +36,12 @@ import org.isoron.platform.time.LocalDate
 import org.isoron.uhabits.R
 import org.isoron.uhabits.core.AppScope
 import org.isoron.uhabits.core.models.Habit
+import org.isoron.uhabits.core.models.stepEntry
 import org.isoron.uhabits.core.preferences.Preferences
 import org.isoron.uhabits.core.ui.NotificationTray
 import org.isoron.uhabits.inject.AppContext
 import org.isoron.uhabits.intents.PendingIntentFactory
+import org.isoron.uhabits.xrntap.NumberFlick
 
 @Inject
 @AppScope
@@ -136,8 +138,14 @@ class AndroidNotificationTray(
             .setOngoing(preferences.shouldMakeNotificationsSticky())
 
         if (habit.isNumerical) {
-            wearableExtender.addAction(enterAction)
-            builder.addAction(enterAction)
+            // xrnloop: one step without opening anything, "+1" or "+0.25" (XRNLOOP.md)
+            val stepAction = Action(
+                R.drawable.ic_action_check,
+                "+" + NumberFlick.stepLabel(habit.stepEntry()),
+                pendingIntents.addStep(habit, date)
+            )
+            wearableExtender.addAction(stepAction).addAction(enterAction)
+            builder.addAction(stepAction).addAction(enterAction)
         } else {
             wearableExtender
                 .addAction(addRepetitionAction)

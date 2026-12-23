@@ -26,6 +26,8 @@ import org.isoron.uhabits.core.models.Entry
 import org.isoron.uhabits.core.models.Entry.Companion.nextToggleValue
 import org.isoron.uhabits.core.models.Habit
 import org.isoron.uhabits.core.models.HabitList
+import org.isoron.uhabits.core.models.stepEntry
+import org.isoron.uhabits.core.models.steppedEntry
 import org.isoron.uhabits.core.preferences.Preferences
 import org.isoron.uhabits.core.ui.NotificationTray
 
@@ -72,6 +74,17 @@ class WidgetBehavior(
         val currentValue = entry.value
         setValue(habit, date, currentValue - amount, entry.notes)
         notificationTray.cancel(habit)
+    }
+
+    /**
+     * xrnloop: the + on a number habit's reminder, one of the habit's steps on [date], as the
+     * list's flick adds it: from the day as stored now, an empty or skipped one counting as 0.
+     */
+    fun onStep(habit: Habit, date: LocalDate) {
+        notificationTray.cancel(habit)
+        if (!habit.isNumerical) return // made a yes/no habit since the reminder rang
+        val entry = habit.originalEntries.get(date)
+        setValue(habit, date, steppedEntry(entry.value, habit.stepEntry(), 1), entry.notes)
     }
 
     fun setValue(habit: Habit, date: LocalDate, newValue: Int, notes: String) {

@@ -105,6 +105,9 @@ The same pages at phone width in the dark theme.
 - **Today's count.** "5/8" at the top of the list, on the phone and the web: today's habits done, of
   those due. A skip leaves a habit out, and so does a "3 times a week" goal already met without
   today.
+- **Reminders you can answer.** A number habit's reminder has + by the habit's step ("+1") beside
+  Enter, without opening anything. A button acts on the day the reminder was for, also after
+  midnight.
 - **A day's sheet** in place of Loop's checkmark popup and number box: the habit's name and the day,
   then Done / Not done / Skip / Clear, or for a number the amount between − and + (by the habit's
   step), a bar towards the day's target, keys for the target (rounded towards meeting it), skip and

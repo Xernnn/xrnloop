@@ -95,7 +95,7 @@ class SnoozeTest {
         val no = app.getString(R.string.no)
         val snooze = app.getString(R.string.snooze)
         assertEquals(listOf(yes, no, snooze), notice(habit("Walk")).titles())
-        assertEquals(listOf(app.getString(R.string.enter), snooze), notice(habit("Steps", HabitType.NUMERICAL)).titles())
+        assertEquals(listOf("+1", app.getString(R.string.enter), snooze), notice(habit("Steps", HabitType.NUMERICAL)).titles())
     }
 
     @Test

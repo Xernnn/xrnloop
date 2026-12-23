@@ -20,6 +20,7 @@ package org.isoron.uhabits.core.ui.widgets
 
 import dev.mokkery.answering.returns
 import dev.mokkery.every
+import dev.mokkery.matcher.any
 import dev.mokkery.mock
 import dev.mokkery.resetCalls
 import dev.mokkery.verify
@@ -125,6 +126,29 @@ class WidgetBehaviorTest : BaseUnitTest() {
         }
         verify { notificationTray.cancel(habit) }
         verify(notCalled) { preferences.isSkipEnabled }
+    }
+
+    // xrnloop: the + on a reminder, by the habit's own step; a skipped or empty day counts as 0,
+    // and the day's note stays.
+    @Test
+    fun testOnStep() {
+        habit = fixtures.createNumericalHabit()
+        habit.step = 0.25
+        for ((before, after) in listOf(500 to 750, Entry.SKIP to 250, Entry.UNKNOWN to 250)) {
+            habit.originalEntries.add(Entry(today, before, "kept"))
+            behavior.onStep(habit, today)
+            verify {
+                commandRunner.run(CreateRepetitionCommand(habitList, habit, today, after, "kept"))
+            }
+            verify { notificationTray.cancel(habit) }
+            resetCalls(commandRunner, notificationTray)
+        }
+    }
+
+    @Test
+    fun testOnStep_notOnAYesNoHabit() {
+        behavior.onStep(habit, today)
+        verify(notCalled) { commandRunner.run(any()) }
     }
 
     @Test
