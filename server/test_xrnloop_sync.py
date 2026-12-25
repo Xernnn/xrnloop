@@ -486,6 +486,69 @@ class AutoTest(unittest.TestCase):
         self.assertEqual(["cards 2026-11-14 12000"], wrote)
         self.assertEqual(12_000, self.value("cards-n", "2026-11-14"))
 
+    def test_a_practice_round_counts_as_the_cards_the_rule_says(self):
+        self.store.apply({"habits": [{"uuid": "study", "mtime": 1, "data": {"name": "Study", "type": 1}}]})
+        day = {"day": "2026-11-14", "answered": 12, "dueLeft": 3, "newLeft": 1, "done": False}
+        def asked(rule, **more):
+            return self.round([{"habit": "study", "from": "cards", **rule}], {"/api/v1/cards/days": {"cards": 9, "days": [{**day, **more}]}})
+        self.assertEqual((["cards 2026-11-14 12000"], []), asked({}, rounds=3), "not unless the rule says")
+        self.assertEqual((["cards 2026-11-14 42000"], []), asked({"round": 10}, rounds=3))
+        self.assertEqual(([], []), asked({"round": 10}), "a hub that knows no rounds: never lowered")
+        for wrong in (-1, "10", True):
+            self.assertEqual(([], ["cards: round must be a whole number, 0 or more"]), asked({"round": wrong}, rounds=9), wrong)
+        self.assertEqual(42_000, self.value("study", "2026-11-14"))
+
+    PAST = [{"habit": "walk", "from": "steps", "past": "2025-06-01"}]
+
+    def past(self, had, broken=()):
+        """A hub with the steps of [had], {day: steps}, which refuses the ranges that hold a day of [broken]."""
+        def fetch(path):
+            self.asked.append(path)
+            where, _, query = path.partition("?")
+            if where == "/api/v1/health/steps":
+                return {"buckets": [[self.ms(14, 9), 4000]]}
+            self.assertEqual("/api/v1/health/days", where)
+            first, last = (datetime.date.fromisoformat(x.split("=")[1]) for x in query.split("&"))
+            self.assertLessEqual((last - first).days, 399, "the hub's most in one answer")
+            days = [(first + datetime.timedelta(n)).isoformat() for n in range((last - first).days + 1)]
+            if set(days) & set(broken):
+                raise OSError("down")
+            return {"days": [{"date": d, "steps": had.get(d)} for d in days]}
+        return fetch
+
+    def test_the_past_of_a_steps_habit_is_filled_once(self):
+        self.store.apply({"habits": [{"uuid": "walk", "mtime": 1, "data": {"name": "Steps", "type": 1}}],
+                          "entries": [{"habit": "walk", "date": "2026-11-12", "value": 7, "notes": "mine", "mtime": 5}]})
+        before = len(self.store.history()["changes"])
+        had = {"2025-05-31": 1, "2025-06-01": 10000, "2026-07-06": 9999, "2026-11-12": 12000, "2026-11-13": 15000, "2026-11-14": 3}
+        self.assertEqual((["steps 3 past days", "steps 2026-11-14 4000000"], []),
+                         srv.auto_round(self.store, self.PAST, self.past(had), self.now))
+        self.assertEqual([None, 10_000_000, 9_999_000, 7, 15_000_000, 4_000_000],
+                         [self.value("walk", d) for d in sorted(had)], "a day with an entry keeps it, and today is today's")
+        self.assertIsNone(self.value("walk", "2026-07-07"), "no steps known: nothing said")
+        self.assertEqual(before + 1, len(self.store.history()["changes"]), "the past isn't a change to put back; today is")
+        self.store.apply({"entries": [{"habit": "walk", "date": "2026-11-13", "value": srv.UNKNOWN, "notes": "", "mtime": int(time.time() * 1000)}]})
+        self.asked.clear()
+        self.assertEqual(([], []), srv.auto_round(self.store, self.PAST, self.past(had), self.now))
+        self.assertEqual(srv.UNKNOWN, self.value("walk", "2026-11-13"), "what was changed since stays")
+        self.assertFalse([a for a in self.asked if "/days" in a], "and the hub isn't asked for it again")
+
+    def test_a_past_the_hub_cannot_give_whole_is_tried_again(self):
+        self.store.apply({"habits": [{"uuid": "walk", "mtime": 1, "data": {"name": "Steps", "type": 1}}]})
+        had = {"2025-06-01": 8000, "2026-11-13": 9000}
+        wrote, problems = srv.auto_round(self.store, self.PAST, self.past(had, broken=["2026-11-13"]), self.now)
+        self.assertEqual((["steps 2026-11-14 4000000"], ["steps past: down"]), (wrote, problems), "today doesn't wait for it")
+        self.assertIsNone(self.value("walk", "2025-06-01"))
+        self.assertEqual((["steps 2 past days"], []), srv.auto_round(self.store, self.PAST, self.past(had), self.now))
+
+    def test_a_past_that_is_no_day_or_of_no_steps_writes_nothing(self):
+        self.store.apply({"habits": [{"uuid": "walk", "mtime": 1, "data": {"name": "Steps", "type": 1}}]})
+        for rule, said in (({"from": "steps", "past": True}, "steps past: past must be a day, YYYY-MM-DD"),
+                           ({"from": "cards", "past": "2025-06-01"}, "cards past: only steps have a past")):
+            _, problems = self.round([{"habit": "walk", **rule}], {"/api/v1/health/steps": {"buckets": []}, "/api/v1/cards/days": {"days": []}})
+            self.assertEqual([said], problems)
+        self.assertFalse(self.store.past_filled("walk"))
+
     def test_a_yes_no_cards_rule_still_ticks_when_the_habit_is_yes_no(self):
         # The same from: on a yes/no habit keeps the old tick behaviour (PR #34).
         self.store.apply({"habits": [{"uuid": "cards", "mtime": 1, "data": {"name": "Cards"}}]})

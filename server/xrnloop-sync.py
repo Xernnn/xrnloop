@@ -130,6 +130,10 @@ For a number habit (type NUMERICAL), `from` of `steps` or `cards` fills today's 
 Loop stores it) from the same hub paths: the day's steps, or cards answered that day. Only today
 is written. An entry that exists without `auto` (a hand entry, any value) is left alone forever;
 an entry this rule wrote earlier is raised to the new amount but never lowered. See auto_round.
+A `cards` rule with `"round": 10` counts each practice round of a course (a minute, a stage, a week's
+race) as ten cards; a lesson's questions are answers already. A `steps` rule with
+`"past": "2024-01-31"` also fills, once, the finished days from then on that have no entry, for a
+habit made after the steps were: the one time a rule writes days that are over.
 
     python3 xrnloop-sync.py --data ~/xrnloop-sync/data --users ~/.config/xrn-sync/users \
         --web ~/xrnloop-sync/web
@@ -1093,6 +1097,16 @@ class Store:
             row = self.db.execute("SELECT value FROM meta WHERE key='auto_closed'").fetchone()
             return row[0] if row else None
 
+    def past_filled(self, habit):
+        """Whether auto_past has filled [habit]'s past days."""
+        with self.lock:
+            return self.db.execute("SELECT 1 FROM meta WHERE key=?", (f"auto_past:{habit}",)).fetchone() is not None
+
+    def set_past_filled(self, habit):
+        with self.lock:
+            self.db.execute("INSERT OR IGNORE INTO meta(key, value) VALUES(?, 1)", (f"auto_past:{habit}",))
+            self.db.commit()
+
     def set_auto_closed(self, ordinal):
         with self.lock:
             self.db.execute("INSERT INTO meta(key, value) VALUES('auto_closed', ?) "
@@ -1240,9 +1254,18 @@ def auto_steps_amount(answer, lo, hi, rule, now):
 
 
 def auto_cards_amount(answer, lo, hi, rule, now):
-    """Cards answered that day ×1000, or None when the hub has no line for it."""
+    """Cards answered that day, and "round" more for each practice round gone through (0 unless the rule says),
+    ×1000; or None when the hub has no line for the day."""
+    each = rule.get("round", 0)
+    if isinstance(each, bool) or not isinstance(each, int) or each < 0:
+        raise ValueError("round must be a whole number, 0 or more")
     n = auto_cards_answered(answer, lo, hi, rule, now)
-    return None if n is None else n * 1000
+    if n is None:
+        return None
+    rounds = next(d.get("rounds", 0) for d in answer["days"] if d.get("day") == lo.date().isoformat())
+    if isinstance(rounds, bool) or not isinstance(rounds, int) or rounds < 0:
+        raise ValueError("rounds must be a whole number, 0 or more")
+    return (n + rounds * each) * 1000
 
 
 # Amount habits (NUMERICAL): the same hub paths, returning the day's figure ×1000 (as Loop stores it).
@@ -1250,6 +1273,37 @@ AUTO_AMOUNTS = {
     "steps": ("/api/v1/health/steps", True, auto_steps_amount),
     "cards": ("/api/v1/cards/days", True, auto_cards_amount),
 }
+
+AUTO_PAST_DAYS = 400  # the hub's most in one answer
+
+
+def auto_past(store, uuid, rule, fetch, today):
+    """Fills the days before [today] from the rule's "past" date on with the steps the hub has for them, once for a
+    habit: the days it had before the rule. A day with an entry keeps it, whatever it says, and one the hub has no
+    steps for stays empty. All of it or nothing: a hub that can't answer raises, and the next round tries again.
+    Returns how many days it wrote."""
+    try:
+        first = date.fromisoformat(rule["past"])
+    except (TypeError, ValueError):
+        raise ValueError("past must be a day, YYYY-MM-DD")
+    if rule["from"] != "steps":
+        raise ValueError("only steps have a past")
+    entries = []
+    while first < today:
+        last = min(first + timedelta(days=AUTO_PAST_DAYS - 1), today - timedelta(days=1))
+        for d in fetch(f"/api/v1/health/days?from={first.isoformat()}&to={last.isoformat()}")["days"]:
+            day, steps = date.fromisoformat(d["date"]), d["steps"]
+            if steps is None:
+                continue
+            if isinstance(steps, bool) or not isinstance(steps, (int, float)) or steps < 0 or not first <= day <= last:
+                raise ValueError("a past day must have its date and steps")
+            entries.append({"habit": uuid, "date": day.isoformat(), "value": int(steps) * 1000, "notes": "",
+                            "mtime": int(auto_window(day, 0)[0].timestamp() * 1000)})
+        first = last + timedelta(days=1)
+    # ifAbsent: never over a day that has an entry, and no change to put back for each of them.
+    wrote = len(store.apply({"ifAbsent": True, "entries": entries}, auto=rule["from"])["accepted"]["entries"])
+    store.set_past_filled(uuid)
+    return wrote
 
 
 def auto_name(text):
@@ -1280,7 +1334,8 @@ def auto_round(store, rules, fetch, now, closes=True):
     turned four days marked "no" by hand into ticks.
 
     A number habit (NUMERICAL) named by a rule whose "from" is "steps" or "cards" gets today's
-    amount (×1000, as Loop stores it), marked `auto` with that from. Only today is written. An
+    amount (×1000, as Loop stores it), marked `auto` with that from. Only today is written, but
+    for the past a rule asks for once (auto_past). An
     entry for today that exists without `auto` (a hand entry, any value) is left alone forever; an
     entry this rule wrote earlier is raised to the new amount but never lowered. A client's later
     write clears `auto`, as for any other entry.
@@ -1365,6 +1420,11 @@ def auto_round(store, rules, fetch, now, closes=True):
         amount_source = AUTO_AMOUNTS.get(rule.get("from"))
         if num_uuid is not None and amount_source is not None:
             path, ranged, amount_of = amount_source
+            if "past" in rule and not store.past_filled(num_uuid):
+                try:
+                    wrote.append(f"{rule['from']} {auto_past(store, num_uuid, rule, fetch, today)} past days")
+                except Exception as e:  # the hub is down, refuses or answers something else: the next round tries again
+                    problems.append(f"{rule['from']} past: {e}")
             day = today  # number habits: today only, never a finished day
             stored = store.entry(num_uuid, day.isoformat())
             # A hand entry (any value, including 0 or skip) has no auto: leave it alone forever.
