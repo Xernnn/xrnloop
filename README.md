@@ -15,28 +15,27 @@ Loop, and Loop's authors neither make nor endorse it.
 
 ## Screenshots
 
-The phone app, with made-up habits from a backup file. The habit's page is from a real phone, with
-the debug build (`com.xern.xrnloop.debug`) installed beside the real one. The list was drawn
-without a phone, by the app's own views in Robolectric, from the same backup:
+The phone app, with made-up habits, drawn without a phone by the app's own pages in Robolectric:
 
 | ![The habit list on the phone](docs/screenshots/android-list.png) | ![A number habit's page: target, score and history](docs/screenshots/android-habit.png) | ![Further down: calendar, best streaks and frequency](docs/screenshots/android-habit2.png) |
 |---|---|---|
-| The list, with yes/no and number habits | A habit's target, score and history | Its calendar, best streaks and frequency |
+| The list, with today's count, yes/no and number habits | A habit's target, score and history | Its calendar, best streaks and frequency |
 
 The rest are the web app, served by the sync server from a throwaway data folder with made-up habits
 and made-up xrnrule blocks, in headless Chromium.
 
 ![The habit list on a laptop](docs/screenshots/list.png)
 
-The list: each habit's score ring, name and lock, its score and streak, and as many days as the
-window holds, in weeks. Yes/no days show ✓ (entered), a light ✓ (covered by the habit's schedule),
-✗ and – (skipped); number days show the amount and unit, in the habit's colour once the day's
-share of the target is met.
+The list: how many of today's habits are done, each habit's score ring, name and lock, its score and
+streak, and as many days as the window holds, in weeks. Yes/no days show ✓ (entered), a light ✓
+(covered by the habit's schedule), ✗ and – (skipped); number days show the amount and unit, in the
+habit's colour once the day's share of the target is met.
 
 ![A day's flick keys, for a yes/no habit and a number habit](docs/screenshots/keys.png)
 
 Hold a day for a moment and slide. Yes/no: up ✓, down ✗, left – (skip), let go in the middle for
 ?. Number: up adds the habit's step, down takes one off, left skips, right opens the day's sheet.
+(Two pictures in one: only one day is held at a time.)
 
 | | |
 |---|---|
@@ -57,7 +56,7 @@ on the phone and the laptop. The phone has it too, from the list's menu, without
 | | |
 |---|---|
 | ![The habit form](docs/screenshots/form.png) | ![Settings](docs/screenshots/settings.png) |
-| The habit form, with the step for + and −. | Settings: what a tap does, today's side, theme, account. |
+| The habit form, with the step for + and −. | Settings: what a tap does, today's side, the way to Changes, theme, account. |
 
 ![The web app at phone width, dark](docs/screenshots/phone.png)
 
@@ -84,7 +83,8 @@ The same pages at phone width in the dark theme.
 - **Habits that tick themselves.** With a rules file, the server ticks a yes/no habit once a
   personal hub (xrnhub's read-only API) shows the day done: a weighing, hours of calendar events, a
   transaction entered, something done to the home inventory, or enough steps from the watch
-  (the calendar day's, midnight to midnight, as the hub shows them). It
+  (the calendar day's, midnight to midnight, as the hub shows them), or the day's flashcards done. A
+  number habit can fill with the day's steps or cards instead, going up through the day. It
   writes only today, never over a tick or a skip, and a rule can close a missed day as ✗, once, as
   it ends. A day a rule wrote has a small bolt in its cell, on the phone and in the web app, until
   it is changed by hand.
@@ -110,13 +110,16 @@ The same pages at phone width in the dark theme.
   beside the question. A button acts on the day the reminder was for, also after midnight.
 - **Undo** at the bottom for five seconds after a day is changed, on the phone and the web: the day
   gets back what it held, value and note, unless something newer is on it.
+- **Changes:** what each day said before, for 60 days, in the list's menu on the phone and in
+  Settings on the web, with Put back on each. A day put back is a change like any other, so it syncs
+  and can be put back in turn.
 - **A day's sheet** in place of Loop's checkmark popup and number box: the habit's name and the day,
   then Done / Not done / Skip / Clear, or for a number the amount between − and + (by the habit's
   step), a bar towards the day's target, keys for the target (rounded towards meeting it), skip and
   clear, and a pad of its own, so the phone's keyboard never covers the screen. A sheet writes only
   what was picked or typed, so it can't put back a value that sync changed while it was open.
 - **The xrn look.** The xrn family's zinc greys and green, MiSans for all text (including what Loop
-  draws on a canvas), rounded cards and rows with a hairline edge, 7 days across a phone instead of
+  draws on a canvas) with handwritten numbers on the phone, rounded cards and rows with a hairline edge, 7 days across a phone instead of
   5, and the 1st and the 15th marked in the day header (on the web too). Its own launcher icon (the
   xrn family tile) and notification icon, the tile in the list's bar, and xrnrule's tile wherever
   the app sends you to xrnrule. Light, dark and pure black; habit colours stay Loop's.
@@ -298,7 +301,7 @@ The app was called xrnloops until 30 November 2026, with the app id `com.xern.xr
 | Path | What |
 |---|---|
 | `uhabits-core/` | Loop's platform-independent models, scores, streaks, importers and database (Kotlin Multiplatform, JVM tests) |
-| `uhabits-android/` | The Android app. The fork's own code is in `org/isoron/uhabits/xrn*/`: `xrnsync`, `xrnrule`, `xrntap`, `xrnnote`, `xrnlook`, `xrnwelcome` |
+| `uhabits-android/` | The Android app. The fork's own code is in `org/isoron/uhabits/xrn*/`: `xrnsync`, `xrnrule`, `xrntap`, `xrnnote`, `xrnlook`, `xrnwelcome`, `xrnreview`, `xrnchanges`, `xrnundo`, `xrnopen` |
 | `server/` | `xrnloop-sync.py`, its tests, and `deploy.sh` |
 | `web/` | The web app: `app.js` (screens), `loop.js` (Loop's rules in JavaScript), `icons.js`, `style.css`, fonts, `test/` |
 | `tools/make_web_icons.py` | Builds `web/icons.js` from Loop's Font Awesome glyphs |
