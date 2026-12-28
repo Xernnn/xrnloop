@@ -116,3 +116,27 @@ test("the Enter that opens a yes/no day's keys goes no further, where the keys w
   assert.equal(e.cancelBubble, true);
   assert.equal(sent("read"), undefined);
 });
+
+const text = (n) => (n instanceof Node ? n.children.map(text).join("") : String(n));
+
+test("a habit's name on the list is a link to its page, so the keyboard gets there", async () => {
+  const { app } = await openApp([read, water], []);
+  const find = fresh();
+  app.listView();
+  const name = find("a", (n) => text(n) === "Read");
+  assert.equal(name?.href, "#/habit/read");
+  assert.equal(name["data-key"], "read", "and keeps the keyboard when the list is drawn again");
+});
+
+test("a day says what it holds to a screen reader, not only which it is", async () => {
+  const { app, habit } = await openApp([read, water, { uuid: "gym", data: { name: "Gym", type: 0, freqNum: 1, freqDen: 7 } }],
+    [...on("water", 6000), { habit: "gym", date: "2026-11-10", value: YES, notes: "" }]);
+  const says = (uuid) => day(app, habit(uuid)).find("button")["aria-label"];
+  assert.match(says("read"), /^Read, .*2026 · Not entered$/);
+  for (const [value, word] of [[YES, "Done"], [NO, "Not done"], [SKIP, "Skipped"]]) {
+    app.ingest({ habits: [], entries: [{ ...on("read", value)[0], mtime: 2 }] });
+    assert.ok(says("read").endsWith(` · ${word}`), word);
+  }
+  assert.ok(says("water").endsWith(" · 6 glasses"));
+  assert.ok(says("gym").endsWith(" · Done"), "the week's goal covers it");
+});

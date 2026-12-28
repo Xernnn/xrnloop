@@ -200,18 +200,38 @@ function color(habit) {
   return p[habit.data.color] ?? p[8];
 }
 
-/** Text on a habit's colour: near-black on a light one, white on a dark one (as the phone). */
-function onColor(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  const lin = (c) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-  const lum = 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
-  return lum > 0.19 ? "#18181B" : "#FFFFFF";
+const channels = (hex) => [16, 8, 0].map((shift) => (parseInt(hex.slice(1), 16) >> shift) & 255);
+
+function luminance(hex) {
+  const [r, g, b] = channels(hex).map((c) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** The colour custom properties a habit's parts read: --c, and --on-c for text on it. */
+/** Text on a habit's colour: black on a light one, white on a dark one, whichever reads at 4.5 to 1. */
+const onColor = (hex) => (luminance(hex) > 0.18 ? "#000000" : "#FFFFFF");
+
+/** What a habit's words stand on at their hardest: a row under the pointer, or a sheet. */
+const WORD_GROUND = { light: "#F2F2F4", dark: "#323237", black: "#121214" };
+
+/**
+ * A habit's colour for its words: as it is where that reads at 4.5 to 1, else as much darker (on the
+ * dark themes, lighter) as that takes. Its yellow was 2 to 1 on white.
+ */
+function wordColor(hex) {
+  const ground = luminance(WORD_GROUND[themeName()]) + 0.05;
+  const toward = themeName() === "light" ? 0 : 255;
+  for (let share = 0; ; share += 0.02) {
+    const ink = share ? "#" + channels(hex).map((c) => Math.round(c + (toward - c) * share).toString(16).padStart(2, "0")).join("") : hex;
+    const lum = luminance(ink) + 0.05;
+    if (Math.max(lum, ground) / Math.min(lum, ground) >= 4.5) return ink;
+  }
+}
+
+/** The colour custom properties a habit's parts read: --c for marks and bars, --ct for words, and --on-c for words on --c. */
 function habitColors(habit) {
   const c = color(habit);
-  return { "--c": habit.data.archived ? "var(--muted)" : c, "--on-c": onColor(c) };
+  const { archived } = habit.data;
+  return { "--c": archived ? "var(--muted)" : c, "--ct": archived ? "var(--muted)" : wordColor(c), "--on-c": onColor(c) };
 }
 
 // ---- glyphs -------------------------------------------------------------------------------
@@ -459,6 +479,33 @@ function writeHabit(uuid, data, deleted = false) {
   render();
   flush();
 }
+
+/**
+ * Habits deleted here whose Undo still shows, by uuid: on no page any more, and not yet deleted for
+ * anyone else. The phone drops a deleted habit at once, and makes a new one of a habit brought back:
+ * last in its order, and gone from its widgets. So the deletion is written when the notice goes, and
+ * an Undo has nothing to put back.
+ */
+const leaving = new Set();
+const isGone = (habit) => habit.deleted || leaving.has(habit.uuid);
+
+function deleteHabit({ uuid, data }) {
+  leaving.add(uuid);
+  toast(`${data.name || "Untitled"} · Deleted`, {
+    action: ["Undo", () => { leaving.delete(uuid); render(); }],
+    gone: () => finishDelete(uuid),
+    ms: 10000,
+  });
+  render();
+}
+
+function finishDelete(uuid) {
+  const habit = leaving.delete(uuid) && state.habits.get(uuid);
+  if (habit && !habit.deleted) writeHabit(uuid, habit.data, true);
+}
+
+// The page goes with a notice still up: the deletion waits in the queue for the next visit, if it can't go now.
+window.addEventListener("pagehide", () => [...leaving].forEach(finishDelete));
 
 let flushing = false;
 let flushTimer = 0;
@@ -844,7 +891,7 @@ function earnedBanner(news) {
 
 function visibleHabits() {
   return [...state.habits.values()]
-    .filter((h) => !h.deleted && (state.showArchived || !h.data.archived))
+    .filter((h) => !isGone(h) && (state.showArchived || !h.data.archived))
     .sort((a, b) => a.data.position - b.data.position || a.data.name.localeCompare(b.data.name));
 }
 
@@ -908,8 +955,8 @@ function draw() {
   // A day that had the keyboard keeps it across the redraw.
   const focused = document.activeElement?.dataset?.key;
   let view;
-  if (route === "habit" && habit && !habit.deleted) view = habitView(habit);
-  else if (route === "edit" && habit && !habit.deleted) view = editView(habit);
+  if (route === "habit" && habit && !isGone(habit)) view = habitView(habit);
+  else if (route === "edit" && habit && !isGone(habit)) view = editView(habit);
   else if (route === "new") view = editView(null, id === "numerical" ? L.NUMERICAL : L.YES_NO);
   else if (route === "review") view = reviewView(Math.max(0, Number(id) || 0));
   else if (route === "changes") view = changesView();
@@ -1087,11 +1134,11 @@ function listView() {
   const count = dayCount(today);
 
   const head = h("div", { class: "lrow head" },
-    h("div", { class: "who" }, h("span", { class: "today-label" }, h("b", {}, "Today"), count.due > 0 && h("b", { class: "count" }, `${count.done}/${count.due}`), lay.name >= 170 && dayWeek.format(L.dayDate(today)))),
+    h("div", { class: "who" }, h("span", { class: "today-label" }, h("b", {}, count.due > 0 ? "Due" : "Today"), count.due > 0 && h("b", { class: "count" }, `${count.done}/${count.due}`), lay.name >= 170 && dayWeek.format(L.dayDate(today)))),
     lay.nums && h("div", { class: "nums" }, h("span", {}, "SCORE"), h("span", {}, "STREAK")),
     h("div", { class: "days" }, listHeads(order, gaps, today, lay.days > 7)));
 
-  const anyArchived = [...state.habits.values()].some((x) => !x.deleted && x.data.archived);
+  const anyArchived = [...state.habits.values()].some((x) => !isGone(x) && x.data.archived);
   const list = habits.length
     ? h("div", { class: "list", style: { "--cell": `${lay.cell}px`, "--name": `${lay.name}px` } },
       head, habits.map((habit) => habitRow(habit, order, gaps, lay)),
@@ -1248,10 +1295,10 @@ function habitRow(habit, order, gaps, lay) {
   const sm = summary(habit);
   const name = habit.data.name || "Untitled";
   return h("div", { class: "lrow habitrow" + (habit.data.archived ? " archived" : ""), "data-habit": habit.uuid, hidden: !found(habit), style: habitColors(habit) },
-    h("div", { class: "who", onclick: () => (location.hash = `#/habit/${habit.uuid}`), title: `${name} · ${L.describeFrequency(habit)}` },
+    h("div", { class: "who", title: `${name} · ${L.describeFrequency(habit)}` },
       scoreRing(habit, sm.score),
       h("div", { class: "label" },
-        h("div", { class: "name" + (isEmojiName(name) ? " emoji" : ""), style: { color: "var(--c)" } }, name)),
+        h("a", { class: "name" + (isEmojiName(name) ? " emoji" : ""), href: `#/habit/${habit.uuid}`, "data-key": habit.uuid, style: { color: "var(--ct)" } }, name)),
       linkBadge(habit)),
     lay.nums && h("div", { class: "nums" },
       h("span", { class: "score" }, `${Math.round(sm.score * 100)}%`),
@@ -1294,9 +1341,10 @@ function dayCell(habit, day, gap) {
   const date = L.dayStr(day);
   const [cls, content] = dayContent(habit, day);
   const label = `${habit.data.name}, ${dateLong.format(L.dayDate(day))}`;
+  const value = habit.data.type === L.NUMERICAL ? entriesOf(habit.uuid).get(date)?.value : summary(habit).computed.get(day);
   const btn = h("button", {
     type: "button", class: `cell ${cls}` + (gap ? " wk" : ""),
-    title: label, "aria-label": label, "data-key": `${habit.uuid}/${date}`,
+    title: label, "aria-label": `${label} · ${changeWord(habit, { value })}`, "data-key": `${habit.uuid}/${date}`,
   }, content);
   dayGesture(btn, habit, date);
   return btn;
@@ -1507,8 +1555,8 @@ function moveOnList(at, [dr, dc], rows, cols) {
   return [clamp(at[0] + dr, 0, rows - 1), clamp(at[1] + dc, 0, cols - 1)];
 }
 
-/** The days on the list, a row for each habit the search leaves in it. */
-const listCells = () => [...document.querySelectorAll(".list .habitrow")].filter((row) => !row.hidden).map((row) => [...row.querySelectorAll(".cell")]);
+/** What the keyboard moves between on the list: a row for each habit the search leaves in it, its name and its days. */
+const listCells = () => [...document.querySelectorAll(".list .habitrow")].filter((row) => !row.hidden).map((row) => [...row.querySelectorAll(".name, .cell")]);
 
 /** The keyboard to today's day of the first habit shown. */
 function focusToday() {
@@ -1517,7 +1565,7 @@ function focusToday() {
   (first?.find((c) => c.dataset.key?.endsWith(today)) ?? first?.[0])?.focus();
 }
 
-// The arrows, or j k and h l, go between the habits and the days; the first goes to today on the
+// The arrows, or j k and h l, go between the habits, by name, and the days; the first goes to today on the
 // first habit. Only on the list, and not while a sheet, the keys or a menu are open.
 document.addEventListener("keydown", (e) => {
   const move = LIST_MOVES[e.key];
@@ -1525,7 +1573,7 @@ document.addEventListener("keydown", (e) => {
   if (e.target instanceof Element && e.target.closest("input, textarea, select")) return;
   const rows = listCells();
   if (!rows.length || !rows[0].length) return;
-  const cell = e.target instanceof Element ? e.target.closest(".habitrow .cell") : null;
+  const cell = e.target instanceof Element ? e.target.closest(".habitrow :is(.name, .cell)") : null;
   const r = cell ? rows.findIndex((cells) => cells.includes(cell)) : -1;
   e.preventDefault();
   if (r < 0) return focusToday();
@@ -1852,17 +1900,27 @@ function menuItem(glyph, text, action) {
   return h("button", { class: "item", type: "button", onclick: () => { closePopover(); action(); } }, h("span", {}, glyph), text);
 }
 
-/** A short notice at the bottom (XrnSnackbar): text, an icon, and one action. */
-let toastEl = null;
+/**
+ * A short notice at the bottom (XrnSnackbar): text, an icon, and one action. `gone` runs once it
+ * has left without its action: its time is up, or another notice came.
+ */
+let dropToast = null;
 
-function toast(text, { icon: name, action, ms = 5000 } = {}) {
-  toastEl?.remove();
+function toast(text, { icon: name, action, gone, ms = 5000 } = {}) {
+  dropToast?.();
+  const leave = (then) => {
+    if (dropToast !== drop) return; // it has left already
+    dropToast = null;
+    el.remove();
+    then?.();
+  };
+  const drop = () => leave(gone);
   const el = h("div", { class: "toast", role: "status" },
     name && icon(name), h("span", {}, text),
-    action && h("button", { type: "button", onclick: () => { el.remove(); action[1](); } }, action[0]));
-  toastEl = el;
+    action && h("button", { type: "button", onclick: () => leave(action[1]) }, action[0]));
+  dropToast = drop;
   document.body.append(el);
-  setTimeout(() => el.remove(), ms);
+  setTimeout(drop, ms);
 }
 
 // ---- habit page ----------------------------------------------------------------------------
@@ -1891,7 +1949,7 @@ function habitView(habit) {
           scoreRing(habit, sm.score, 64, 7),
           h("div", { class: "info" },
             h("div", { class: "named" },
-              h("h1", { class: isEmojiName(name) ? "emoji" : "", style: { color: "var(--c)" } }, name),
+              h("h1", { class: isEmojiName(name) ? "emoji" : "", style: { color: "var(--ct)" } }, name),
               linkBadge(habit)),
             habit.data.question && h("div", { class: "q" }, habit.data.question),
             h("div", { class: "chips" },
@@ -1906,22 +1964,21 @@ function habitView(habit) {
             h("button", {
               class: "btn danger",
               onclick: () => {
-                if (!confirm(`Delete "${name}" and its whole history, here and on the phone?`)) return;
-                writeHabit(habit.uuid, habit.data, true);
+                deleteHabit(habit);
                 location.hash = "#/";
               },
             }, "Delete")))),
       h("section", { class: "card" },
         h("h2", {}, "Overview"),
         h("div", { class: "stats" },
-          h("div", { class: "stat" }, h("b", { style: { color: "var(--c)" } }, pct(sm.score)), h("span", {}, "Score")),
+          h("div", { class: "stat" }, h("b", { style: { color: "var(--ct)" } }, pct(sm.score)), h("span", {}, "Score")),
           h("div", { class: "stat" }, h("b", {}, delta(30)), h("span", {}, "Month")),
           h("div", { class: "stat" }, h("b", {}, delta(365)), h("span", {}, "Year")),
           h("div", { class: "stat" }, h("b", {}, total), h("span", {}, numerical ? `Total ${habit.data.unit}` : "Total")))),
       h("section", { class: "card" },
         h("h2", {}, "Streak"),
         h("div", { class: "stats" },
-          h("div", { class: "stat" }, h("b", { style: { color: "var(--c)" } }, sm.currentStreak), h("span", {}, "Current (days)")),
+          h("div", { class: "stat" }, h("b", { style: { color: "var(--ct)" } }, sm.currentStreak), h("span", {}, "Current (days)")),
           h("div", { class: "stat" }, h("b", {}, sm.bestStreak), h("span", {}, "Best (days)")),
           h("div", { class: "stat" }, h("b", {}, sm.streaks.length), h("span", {}, "Streaks")))),
       scoreCard(habit, sm, today),
@@ -2000,14 +2057,14 @@ function historyCard(habit, sm, today) {
         if (entry && entry.value >= 0 && entry.value !== L.SKIP && meets(habit, amount) && (amount > 0 || habit.data.targetType === L.AT_MOST)) {
           fill = c; ink = onC;
         } else if (amount > 0) {
-          fill = c; opacity = 0.35; ink = "var(--text)";
+          fill = c; opacity = 0.3; ink = "var(--text)";
         }
       } else if (computed === L.YES_MANUAL) {
         fill = c; ink = onC;
       } else if (computed === L.YES_AUTO) {
-        fill = c; opacity = 0.4; ink = "var(--text)";
+        fill = c; opacity = 0.3; ink = "var(--text)";
       } else if (computed === L.SKIP) {
-        fill = c; opacity = 0.18;
+        fill = c; opacity = 0.18; ink = "var(--text)";
       }
       const x = left + w * (cell + gap), y = top + d * (cell + gap);
       const label = dateLong.format(L.dayDate(day));
@@ -2329,7 +2386,7 @@ function weekScore(habits, from, to) {
  * dayCount (WeekReview.kt) is the same, held to web/test/day-count-cases.json with this one.
  */
 function dayCount(day = L.todayNum()) {
-  const due = [...state.habits.values()].filter((x) => !x.deleted && !x.data.archived)
+  const due = [...state.habits.values()].filter((x) => !isGone(x) && !x.data.archived)
     .map((habit) => dayResult(habit, day)).filter((r) => r !== "skip" && r !== "auto");
   return { done: due.filter(isDone).length, due: due.length };
 }
@@ -2607,7 +2664,7 @@ function blocksSection(days, today) {
         const k = v > 0 ? 0.18 + 0.82 * (v / top) : 0;
         const word = `${dateLong.format(L.dayDate(days[i]))}: ${format(v)}`;
         return h("div", { class: "wk-cell" + (days[i] > today ? " future" : "") },
-          days[i] <= today && h("i", { class: v > 0 ? (k > 0.55 ? "strong" : "") : "zero", style: { "--k": k ? k.toFixed(3) : null }, title: word }, v > 0 ? format(v) : ""));
+          days[i] <= today && h("i", { class: v > 0 ? "" : "zero", style: { "--k": k ? k.toFixed(3) : null }, title: word }, v > 0 ? format(v) : ""));
       }),
       h("div", { class: "wk-share" }, h("b", {}, total)),
       h("div", {}));
@@ -2733,7 +2790,7 @@ function changesView() {
   const byDay = new Map(); // the day each was made on this clock, newest first
   for (const c of changes.list ?? []) {
     const habit = state.habits.get(c.habit);
-    if (!habit || habit.deleted) continue; // deleted here, before the server heard
+    if (!habit || isGone(habit)) continue; // deleted here, before the server heard
     const day = dayOfMs(c.at);
     if (!byDay.has(day)) byDay.set(day, []);
     byDay.get(day).push(c);
@@ -2776,4 +2833,4 @@ async function boot() {
 boot();
 
 // For web/test, which runs this file under node on stand-ins for a browser.
-export { blocksWeek, changesView, checkChoices, dayCell, dayContent, dayCount, dayHeads, dayKey, distinctEvents, formHabit, listHeads, ingest, listView, loginView, moveOnList, numberChoices, numberSheet, openSearch, prefs, putBack, settingsPanel, signIn, state, tapDay, weekReview, weekScore };
+export { blocksWeek, changesView, checkChoices, dayCell, dayContent, dayCount, dayHeads, dayKey, distinctEvents, formHabit, habitColors, habitView, listHeads, ingest, listView, loginView, moveOnList, numberChoices, numberSheet, openSearch, prefs, putBack, settingsPanel, signIn, state, tapDay, weekReview, weekScore };

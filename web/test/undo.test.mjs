@@ -78,3 +78,61 @@ test("undoing offers no undo of its own, and neither does a write that changes n
   assert.equal(notice(() => bar.undo()), undefined);
   assert.equal(notice(() => app.checkChoices(habit("read"), DAY).up.run()), undefined);
 });
+
+// ---- deleting a habit -----------------------------------------------------------------------
+
+/** What of a habit itself would go to the server. */
+const queued = () => JSON.parse(store.get("xrnloop.pending") ?? "{}").habits ?? [];
+
+/** Presses Delete on the habit's page, and returns the notice. */
+function pressDelete(app, habit) {
+  const find = fresh();
+  app.habitView(habit);
+  const button = find("button", (n) => text(n) === "Delete");
+  return notice(() => button.click());
+}
+
+test("deleting a habit asks nothing and can be undone: it is back as it was, and nobody else heard of it", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  globalThis.confirm = () => assert.fail("no box from the browser");
+  const { app, habit } = await openApp([READ, RUN], on("read", L.YES_MANUAL, "in the rain", { seq: 4 }));
+  const before = { ...habit("read") };
+  const shown = () => text(app.listView());
+
+  const bar = pressDelete(app, habit("read"));
+  assert.equal(bar.says, "Read · Deleted");
+  assert.doesNotMatch(shown(), /Read/);
+  assert.match(shown(), /Run/);
+  assert.equal(app.dayCount(L.dayNum(DAY)).due, 1, "nor is it counted");
+  assert.deepEqual(queued(), [], "not sent while it can be undone: the phone would drop it, and its place in the list and on the home screen");
+
+  bar.undo();
+  t.mock.timers.tick(60_000);
+  assert.match(shown(), /Read/);
+  assert.deepEqual(habit("read"), before);
+  assert.deepEqual(app.state.entries.get("read").get(DAY), { value: L.YES_MANUAL, notes: "in the rain", mtime: 1, seq: 4 });
+  assert.deepEqual(queued(), []);
+});
+
+test("a deletion goes out once its notice has gone, however it goes", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const gone = {
+    "by itself": () => t.mock.timers.tick(60_000),
+    "for another notice": (app, habit) => app.numberChoices(habit("run"), DAY).up.run(),
+    "with the next deletion": (app, habit) => pressDelete(app, habit("run")),
+    "with the page": () => window.dispatchEvent(new Event("pagehide")),
+  };
+  for (const [how, go] of Object.entries(gone)) {
+    store.clear();
+    const { app, habit } = await openApp([READ, RUN], []);
+    pressDelete(app, habit("read"));
+    // The phone's new order comes in meanwhile: the habit stays off the page.
+    app.ingest({ habits: [{ ...habit("read"), mtime: 5, data: { ...READ.data, position: 3 } }], entries: [] });
+    assert.doesNotMatch(text(app.listView()), /Read/, how);
+    go(app, habit);
+    const [sent, ...more] = queued();
+    assert.deepEqual([sent?.uuid, sent?.deleted, more.length], ["read", true, 0], how);
+    assert.equal(sent.data.name, "Read", "whole, as the server keeps it");
+    assert.ok(sent.mtime > 5);
+  }
+});
