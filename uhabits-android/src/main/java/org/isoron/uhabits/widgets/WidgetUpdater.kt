@@ -101,6 +101,9 @@ class WidgetUpdater(
             }
         }
 
+        // xrnloop: each tick and each sync woke all six kinds, on a home screen with none of them.
+        if (modifiedWidgetIds.isEmpty()) return
+
         context.sendBroadcast(
             Intent(context, providerClass).apply {
                 action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
