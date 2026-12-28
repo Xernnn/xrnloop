@@ -227,12 +227,13 @@ Remote positions are ignored: Loop keeps positions dense, and the phone's order 
 A first sync, or one whose snapshot is unreadable, sends what has no known age so that it only
 fills gaps; a change noted here keeps its stamp. A sync runs after any command (3 s later, and a
 one-off `XrnSyncJob` 5 s later in case Android ends the process first, which leaving the app
-right after a tick can do), when the app comes to the front, when xrnrule asks
+right after a tick can do; it asks for nothing when the change has gone out), when the app comes to the front, when xrnrule asks
 (`call("sync")`), about every half hour in the background (`XrnSyncJob`, a JobScheduler job
 that needs a network, so widgets and the list catch up with the web app), and right before a
 reminder shows (`XrnSync.beforeReminder`, up to 8 s), so a habit ticked in the web app doesn't
 ring. While one of the app's screens is open, a long-poll (`XrnSync.waitForChange`) brings in
-ticks from the web app as they happen. After a failed poll it stays away from the server
+ticks from the web app as they happen. A tick made here answers that poll too, and is not read
+again: one tick is one push, one read of the feed and one write of the snapshot. After a failed poll it stays away from the server
 (2026-11-03): 15 s doubling to 5 minutes when the server can't be reached, 15 minutes after a
 429, and 30 minutes after a wrong password, cut short as soon as the sync settings change. It
 used to retry only after failures quicker than 2 s, and the server holds a wrong-password answer

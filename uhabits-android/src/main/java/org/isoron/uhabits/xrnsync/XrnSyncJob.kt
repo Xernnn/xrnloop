@@ -35,7 +35,7 @@ import android.util.Log
  *
  * The same job, once ([schedulePush]), sends a change made here even when Android ends the
  * process before the in-app sync gets to it: leaving the app right after a tick is enough on
- * some phones. If the in-app sync did send it, this round just finds nothing new.
+ * some phones. If the in-app sync did send it, there is no round ([XrnSync.sendBlocking]).
  */
 class XrnSyncJob : JobService() {
 
@@ -44,7 +44,7 @@ class XrnSyncJob : JobService() {
         val sync = XrnSync.instance ?: return false
         if (!sync.settings.isConfigured) return false
         Thread({
-            val ok = sync.syncBlocking(TIMEOUT_MS)
+            val ok = if (params.jobId == PUSH_JOB_ID) sync.sendBlocking(TIMEOUT_MS) else sync.syncBlocking(TIMEOUT_MS)
             jobFinished(params, !ok)
         }, "xrnsync-job").start()
         return true
