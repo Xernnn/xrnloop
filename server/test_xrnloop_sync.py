@@ -19,6 +19,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import socket
 import struct
 import subprocess
@@ -1024,7 +1025,7 @@ class HttpTest(unittest.TestCase):
             f.write("<!doctype html>hi")
         srv.args = type("Args", (), {"data": os.path.join(cls.tmp.name, "data"), "users": users, "web": web})()
         srv.FAIL_DELAY_S = 0
-        srv.session_key = srv.load_session_key()
+        srv.logins = srv.SharedLogin(users, srv.SERVICE)
         cls.httpd = srv.Server(("127.0.0.1", 0), srv.Handler)
         cls.base = f"http://127.0.0.1:{cls.httpd.server_address[1]}"
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
@@ -1179,14 +1180,13 @@ class HttpTest(unittest.TestCase):
     def test_a_name_that_isnt_there_costs_a_check_like_one_that_is(self):
         import bcrypt
 
-        def checks(login):
-            header = "Basic " + base64.b64encode(login.encode()).decode()
+        def checks(name, password):
             with unittest.mock.patch.object(bcrypt, "checkpw", wraps=bcrypt.checkpw) as checkpw:
-                self.assertIsNone(srv.check_login(header))
+                self.assertEqual(401, self.guess_as(name, password, "203.0.113.62"))
             return checkpw.call_count
-        self.assertEqual(1, checks("alex:nope"))
-        self.assertEqual(1, checks("nobody:nope"))  # none: the answer came sooner, and said so
-        self.assertIsNone(srv.check_login("Basic " + base64.b64encode(b"nobody:secret").decode()))
+        self.assertEqual(1, checks("alex", "nope"))
+        self.assertEqual(1, checks("nobody", "nope"))  # none: the answer came sooner, and said so
+        self.assertEqual(1, checks("nobody", "secret"))
 
     def test_a_request_with_no_password_isnt_held(self):
         # The hold after a wrong password slows a guesser down. One that sent no password guessed
@@ -1195,7 +1195,7 @@ class HttpTest(unittest.TestCase):
             start = time.monotonic()
             status = self.raw("GET", "/api/changes?since=0", headers={"X-Forwarded-For": addr, **headers})[0]
             return status, time.monotonic() - start
-        srv.failures["203.0.113.61"] = [(time.monotonic(), "alex")] * srv.FAIL_LIMIT  # locked out
+        srv.logins.failures["203.0.113.61"] = [(time.monotonic(), "alex")] * srv.FAIL_LIMIT  # locked out
         with unittest.mock.patch.object(srv, "FAIL_DELAY_S", 0.5):
             for addr, status in (("203.0.113.60", 401), ("203.0.113.61", 429)):
                 got, took = timed(addr)
@@ -1206,16 +1206,16 @@ class HttpTest(unittest.TestCase):
                 self.assertGreaterEqual(took, 0.5, addr)
 
     def test_guesses_sent_at_once_still_stop_at_the_limit(self):
-        def slow_wrong(header):  # bcrypt takes a while: every guess is in flight at once
+        def slow_wrong(*_):  # bcrypt takes a while: every guess is in flight at once
             time.sleep(0.3)
-            return None
+            return False
         guesser = {"X-Forwarded-For": "203.0.113.30"}
         limit, n = 3, 12  # a limit the test server's listen backlog lets every guess reach at once
         start = threading.Barrier(n)
         def guess(_):
             start.wait()
             return self.status_of("/api/changes?since=0", password="nope", headers=guesser)
-        with unittest.mock.patch.object(srv, "check_login", slow_wrong), unittest.mock.patch.object(srv, "FAIL_LIMIT", limit):
+        with unittest.mock.patch.object(srv.logins, "check_password", slow_wrong), unittest.mock.patch.object(srv, "FAIL_LIMIT", limit):
             with concurrent.futures.ThreadPoolExecutor(n) as pool:
                 statuses = list(pool.map(guess, range(n)))
         self.assertEqual(limit, statuses.count(401))
@@ -1233,7 +1233,7 @@ class HttpTest(unittest.TestCase):
             self.assertEqual(401, self.guess_as("admin", "nope", addr))
         for _ in range(4):
             self.assertEqual(401, self.guess_as("alex", "nope", addr))
-        srv.auth_cache.clear()
+        srv.logins.cache.clear()
         self.assertEqual(200, self.guess_as("alex", "secret", addr))  # alex's four go, admin's five stay
         for _ in range(srv.FAIL_LIMIT - 5):
             self.assertEqual(401, self.guess_as("admin", "nope", addr))
@@ -1257,19 +1257,19 @@ class HttpTest(unittest.TestCase):
         # clients signing in at once, at an address with a few mistakes behind it, got a 429,
         # which the phone takes for a lockout that needs the user.
         addr = "203.0.113.82"
-        real = srv.check_login
-        def slow(header):
+        real = srv.logins.check_password
+        def slow(*login):
             time.sleep(0.3)
-            return real(header)
+            return real(*login)
         with unittest.mock.patch.object(srv, "FAIL_LIMIT", 3):
             self.assertEqual(401, self.guess_as("alex", "nope", addr))
             self.assertEqual(401, self.guess_as("alex", "nope", addr))  # one place left
-            srv.auth_cache.clear()
+            srv.logins.cache.clear()
             start = threading.Barrier(2)
             def login(_):
                 start.wait()
                 return self.guess_as("alex", "secret", addr)
-            with unittest.mock.patch.object(srv, "check_login", slow):
+            with unittest.mock.patch.object(srv.logins, "check_password", slow):
                 with concurrent.futures.ThreadPoolExecutor(2) as pool:
                     self.assertEqual([200, 200], list(pool.map(login, range(2))))
 
@@ -1428,7 +1428,7 @@ class HttpTest(unittest.TestCase):
         self.assertEqual("", srv.clean_habit_data({"name": "N", "unit": None})["unit"])
 
     def test_a_cookie_with_a_non_ascii_mac_is_just_refused(self):
-        self.assertIsNone(srv.check_session(f"{srv.SESSION_COOKIE}=c29ubg.9999999999.\u00e9\u00e9"))
+        self.assertIsNone(srv.logins.check_session(f"{srv.logins.cookie}=c29ubg.9999999999.\u00e9\u00e9"))
 
     def test_an_unparseable_request_gets_an_answer(self):
         with socket.create_connection(("127.0.0.1", self.httpd.server_address[1]), timeout=10) as s:
@@ -1497,7 +1497,7 @@ class HttpTest(unittest.TestCase):
         # Nor does a forged, tampered or missing one, and a cookie can't mint a new one.
         who, expires, mac = cookie.partition("=")[2].split(".")
         for bad in (f"{who}.{int(expires) + 1}.{mac}", f"{who}.{expires}.{'0' * 64}", "junk", ""):
-            self.assertEqual(401, self.raw("GET", "/api/changes?since=0", headers={"Cookie": f"{srv.SESSION_COOKIE}={bad}", "X-Xrn-Client": "web"})[0])
+            self.assertEqual(401, self.raw("GET", "/api/changes?since=0", headers={"Cookie": f"{srv.logins.cookie}={bad}", "X-Xrn-Client": "web"})[0])
         self.assertEqual(401, self.raw("POST", "/api/session", headers=web)[0])
         self.assertEqual(401, self.raw("POST", "/api/session", headers={"Authorization": self.basic("nope"), "X-Xrn-Client": "web"})[0])
         status, res = self.raw("DELETE", "/api/session", headers=web)
@@ -1509,10 +1509,10 @@ class HttpTest(unittest.TestCase):
         second are the same cookie."""
         who = base64.urlsafe_b64encode(b"alex").decode().rstrip("=")
         body = f"{who}.{expires}"
-        return f"{body}.{srv.session_mac(body, srv.password_tag('alex'))}"
+        return f"{body}.{srv.logins.session_mac(body, srv.logins.password_tag('alex'))}"
 
     def as_web(self, cookie):
-        return {"Cookie": f"{srv.SESSION_COOKIE}={cookie}", "X-Xrn-Client": "web"}
+        return {"Cookie": f"{srv.logins.cookie}={cookie}", "X-Xrn-Client": "web"}
 
     def shared_list(self):
         """signed-out.json beside the users file: what every server that takes the cookie reads."""
@@ -1563,7 +1563,7 @@ class HttpTest(unittest.TestCase):
 
     def test_a_missing_or_broken_list_breaks_no_sign_in(self):
         gone, live = self.a_cookie(int(time.time()) + 8200), self.a_cookie(int(time.time()) + 8300)
-        srv.end_session(f"{srv.SESSION_COOKIE}={gone}")
+        srv.logins.end_session(f"{srv.logins.cookie}={gone}")
         self.write_list("{half a file")
         with unittest.mock.patch.object(sys, "stderr", io.StringIO()) as said:
             for _ in range(3):
@@ -1584,16 +1584,16 @@ class HttpTest(unittest.TestCase):
         clock = unittest.mock.Mock()
         clock.time.return_value = 1_900_000_100.5
         with unittest.mock.patch.object(srv, "time", clock):
-            first = srv.make_session("alex")
-            self.assertEqual("alex", srv.end_session(f"{srv.SESSION_COOKIE}={first}"))
-            again = srv.make_session("alex")
+            first = srv.logins.make_session("alex")
+            self.assertEqual("alex", srv.logins.end_session(f"{srv.logins.cookie}={first}"))
+            again = srv.logins.make_session("alex")
             self.assertEqual(int(first.split(".")[1]) + 1, int(again.split(".")[1]))
-            self.assertEqual("alex", srv.check_session(f"{srv.SESSION_COOKIE}={again}"))
+            self.assertEqual("alex", srv.logins.check_session(f"{srv.logins.cookie}={again}"))
             # Signed out by the hub instead, the next one is new again.
             self.write_list({**self.read_list(), self.hash_of(again): int(again.split(".")[1])})
-            third = srv.make_session("alex")
+            third = srv.logins.make_session("alex")
             self.assertNotIn(third, (first, again))
-            self.assertEqual("alex", srv.check_session(f"{srv.SESSION_COOKIE}={third}"))
+            self.assertEqual("alex", srv.logins.check_session(f"{srv.logins.cookie}={third}"))
 
     def test_servers_signing_out_at_once_keep_every_sign_out(self):
         # The servers share one file: written without a lock, of two signing out together, one
@@ -1603,9 +1603,9 @@ class HttpTest(unittest.TestCase):
                   "spec = importlib.util.spec_from_file_location('other', sys.argv[1])\n"
                   "m = importlib.util.module_from_spec(spec)\n"
                   "spec.loader.exec_module(m)\n"
-                  "m.args = type('Args', (), {'users': sys.argv[2]})()\n"
+                  "listed = m.SharedLogin(sys.argv[2], 'other').signed_out\n"
                   "while not os.path.exists(sys.argv[4]): time.sleep(0.001)\n"
-                  "for i in range(30): m.sign_out(f'{sys.argv[3]}-{i}.4000000000.x')\n")
+                  "for i in range(30): listed.add({f'{sys.argv[3]}-{i}': 4000000000})\n")
         others = [subprocess.Popen([sys.executable, "-c", script, os.path.join(HERE, "xrnloop-sync.py"),
                                     srv.args.users, f"server{n}", go]) for n in range(3)]
         time.sleep(0.3)
@@ -1613,7 +1613,7 @@ class HttpTest(unittest.TestCase):
 
         def here(n):
             for i in range(30):
-                srv.sign_out(f"here{n}-{i}.4000000000.x")
+                srv.logins.signed_out.add({f"here{n}-{i}": 4_000_000_000})
 
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
             list(pool.map(here, range(2)))
@@ -1622,13 +1622,13 @@ class HttpTest(unittest.TestCase):
         os.remove(go)
         listed = self.read_list()
         for who in ("server0", "server1", "server2", "here0", "here1"):
-            self.assertEqual(30, sum(self.hash_of(f"{who}-{i}.4000000000.x") in listed for i in range(30)), who)
+            self.assertEqual(30, sum(f"{who}-{i}" in listed for i in range(30)), who)
         self.write_list({k: v for k, v in listed.items() if v != 4_000_000_000})
 
     def test_a_sign_out_drops_the_ones_that_have_run_out(self):
         self.write_list({"a" * 64: int(time.time()) - 5, "b" * 64: int(time.time()) + 600})
         mine = self.a_cookie(int(time.time()) + 8400)
-        srv.end_session(f"{srv.SESSION_COOKIE}={mine}")
+        srv.logins.end_session(f"{srv.logins.cookie}={mine}")
         listed = self.read_list()
         self.assertNotIn("a" * 64, listed)
         self.assertIn("b" * 64, listed)
@@ -1745,6 +1745,85 @@ class HttpTest(unittest.TestCase):
                      "/update/app.txt", "/update/sub/app.json", "/update/"):
             self.assertEqual(404, self.release_get(path, login)[0], path)
 
+    # ---- a lockout, and the logins that need no guess ------------------------------------------
+    # What the block does in full is tested beside its master, shared/test_xrn_login.py in the
+    # home-server repo.
+
+    def lock_out(self, addr):
+        for i in range(srv.FAIL_LIMIT):
+            self.assertEqual(401, self.guess_as("alex", f"wrong {i}", addr))
+        self.assertEqual(429, self.guess_as("alex", "wrong again", addr))
+
+    def test_a_lockout_never_refuses_a_right_device_token(self):
+        # One app at home with an old password locked out the phone and the laptop beside it: they
+        # share an address, and a token waited for a place in the count before it was looked at.
+        token, entry = self.a_token()
+        other, elsewhere = self.a_token(services=("xrnrule",))
+        self.write_tokens([entry, elsewhere])
+        addr = "203.0.113.150"
+        self.lock_out(addr)
+        for _ in range(3):
+            self.assertEqual(200, self.bearer(token, addr))
+        self.assertEqual(403, self.bearer(other, addr), "a right one for another server is told so")
+        self.assertEqual(429, self.bearer(self.a_token()[0], addr), "a wrong one is a guess")
+        self.assertEqual(429, self.guess_as("alex", "nope", addr), "and the guesser got nothing back")
+
+    def test_a_lockout_never_refuses_the_password_a_device_there_signed_in_with(self):
+        addr = "203.0.113.151"
+        self.assertEqual(200, self.guess_as("alex", "secret", addr))  # the phone, syncing
+        self.lock_out(addr)
+        for _ in range(srv.FAIL_LIMIT + 2):  # and the app beside it, with its one old password
+            self.assertEqual(429, self.guess_as("alex", "wrong again", addr))
+            self.assertEqual(200, self.guess_as("alex", "secret", addr))
+
+    def test_a_lockout_never_refuses_the_web_apps_cookie(self):
+        addr = "203.0.113.152"
+        web = {**self.as_web(self.a_cookie(int(time.time()) + 8500)), "X-Forwarded-For": addr}
+        self.lock_out(addr)
+        self.assertEqual(200, self.raw("GET", "/api/changes?since=0", headers=web)[0])
+
+    def test_a_right_password_new_to_an_address_isnt_told_apart_in_its_lockout(self):
+        # Known here from the phone's address, it is a guess from this one: an answer of its own
+        # would let a guesser go on at the speed of a hash.
+        import bcrypt
+
+        self.assertEqual(200, self.guess_as("alex", "secret", "203.0.113.153"))
+        addr = "203.0.113.154"
+        self.lock_out(addr)
+        def answer(password):
+            status, _, res = self.release_get("/api/changes?since=0", {"Authorization": self.basic(password), "X-Forwarded-For": addr})
+            return status, sorted((k, v) for k, v in res.getheaders() if k not in ("Date", "Retry-After"))
+        with unittest.mock.patch.object(bcrypt, "checkpw", wraps=bcrypt.checkpw) as checkpw:
+            self.assertEqual(answer("nope"), answer("secret"))
+            self.assertEqual(429, answer("secret")[0])
+        checkpw.assert_not_called()
+
+    def test_guesses_sent_at_once_beside_a_signed_in_phone_get_no_answer_past_the_count(self):
+        import bcrypt
+
+        addr = "203.0.113.155"
+        self.assertEqual(200, self.guess_as("alex", "secret", addr))
+        real, checked = bcrypt.checkpw, []
+        def slow(password, hashed):
+            checked.append(password)
+            time.sleep(0.1)
+            return real(password, hashed)
+        n = 30
+        start = threading.Barrier(n)
+        def guess(i):
+            start.wait(10)
+            return self.guess_as("alex", f"guess {i}", addr)
+        with unittest.mock.patch.object(bcrypt, "checkpw", slow), concurrent.futures.ThreadPoolExecutor(n) as pool:
+            statuses = list(pool.map(guess, range(n)))
+        self.assertEqual((srv.FAIL_LIMIT, n - srv.FAIL_LIMIT), (statuses.count(401), statuses.count(429)))
+        self.assertEqual(srv.FAIL_LIMIT, len(checked))
+        # Thirty different passwords are someone guessing: the right one is theirs to find now, so
+        # it waits too. What can't be guessed doesn't.
+        self.assertEqual(429, self.guess_as("alex", "secret", addr))
+        token, entry = self.a_token()
+        self.write_tokens([entry])
+        self.assertEqual(200, self.bearer(token, addr))
+
     # ---- device logins (DeviceTokens) ---------------------------------------------------------
 
     def tokens_path(self):
@@ -1799,8 +1878,8 @@ class HttpTest(unittest.TestCase):
                  "not-a-token"]
         for i in range(srv.FAIL_LIMIT):
             self.assertEqual(401, self.bearer(wrong[i % len(wrong)], addr))
-        self.assertEqual(429, self.bearer(token, addr), "locked out, the right token too, as with a password")
-        self.assertEqual(200, self.bearer(token, "203.0.113.123"))
+        self.assertEqual(429, self.bearer(wrong[0], addr), "locked out")
+        self.assertEqual(200, self.bearer(token, addr), "but the right token is no guess")
 
     def test_a_revoked_token_is_refused_from_its_next_request(self):
         token, entry = self.a_token()
@@ -1836,8 +1915,9 @@ class HttpTest(unittest.TestCase):
         with unittest.mock.patch("sys.stderr", new_callable=io.StringIO) as log:
             for doc in broken:
                 self.write_tokens(doc)
-                self.assertEqual(401, self.bearer(token, addr))
-                self.assertEqual(401, self.bearer(token, addr))
+                # 503, not 401: it may be right, and a 401 has the phone take it for a wrong one.
+                self.assertEqual(503, self.bearer(token, addr))
+                self.assertEqual(503, self.bearer(token, addr))
                 self.assertEqual(200, self.raw("GET", "/api/changes?since=0",
                                                headers={"Authorization": self.basic(), "X-Forwarded-For": addr})[0])
         self.assertEqual(len(broken), log.getvalue().count("can't be read, so no device token signs in"),
@@ -1903,6 +1983,137 @@ class HttpTest(unittest.TestCase):
         self.assertIn('"GET /api/changes?since=0 HTTP/1.1" 200', log.getvalue())
         for secret in (token[16:], wrong[16:]):
             self.assertNotIn(secret, log.getvalue())
+
+
+class LoginBlockTest(unittest.TestCase):
+    """The shared login block: whole, and at home beside servers that don't carry it yet."""
+
+    PROGRAM = os.path.join(HERE, "xrnloop-sync.py")
+    BEFORE = "18f2994d"  # this server as it was before the block; its login is what the others still have
+    COOKIE = "YWxleA.1802592000.d4373c8cb5c166e973344d28e050bc28b2df86f731f3d83970544624ab6ff3d7"  # BEFORE's
+
+    def setUp(self):
+        import bcrypt
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+        self.users = os.path.join(self.dir, "users")
+        with open(self.users, "w") as f:
+            f.write("alex:" + bcrypt.hashpw(b"secret", bcrypt.gensalt(4)).decode() + "\n")
+
+    def test_the_block_is_the_masters_unedited(self):
+        with open(self.PROGRAM, encoding="utf-8") as f:
+            blocks = re.findall(r"^# >>> xrn shared login, sha256 (\w+) >>>\n(.*?)^# <<< xrn shared login <<<$", f.read(), re.M | re.S)
+        self.assertEqual(1, len(blocks))
+        self.assertEqual(blocks[0][0], hashlib.sha256(blocks[0][1].encode()).hexdigest(),
+                         "The login block of xrnloop-sync.py was edited here. Every xrn server carries it: change "
+                         "shared/xrn_login.py in the home-server repo instead, and run its shared/login-sync.")
+
+    def program_before(self):
+        got = subprocess.run(["git", "-C", HERE, "show", f"{self.BEFORE}:server/xrnloop-sync.py"], capture_output=True)
+        if got.returncode:
+            self.skipTest(f"needs commit {self.BEFORE}, which a shallow clone leaves out")
+        path = os.path.join(self.dir, "before.py")
+        with open(path, "wb") as f:
+            f.write(got.stdout)
+        return path
+
+    def serve(self, program=PROGRAM):
+        """A server just started: a module of its own, so it knows only what the files say."""
+        spec = importlib.util.spec_from_file_location("a_server", program)
+        m = importlib.util.module_from_spec(spec)
+        with unittest.mock.patch.object(sys, "dont_write_bytecode", True):
+            spec.loader.exec_module(m)
+        m.args = type("Args", (), {"data": os.path.join(self.dir, "data"), "users": self.users, "web": self.dir})()
+        m.FAIL_DELAY_S = 0
+        if hasattr(m, "SharedLogin"):
+            m.logins = m.SharedLogin(self.users, m.SERVICE)
+        else:
+            m.session_key = m.load_session_key()
+        httpd = m.Server(("127.0.0.1", 0), m.Handler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+        def stop():
+            httpd.shutdown()
+            httpd.server_close()
+            for store in m.stores.values():
+                store.db.close()
+        self.addCleanup(stop)
+        return httpd.server_address[1]
+
+    def ask(self, port, method="GET", path="/api/changes?since=0", **headers):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        conn.request(method, path, headers={k.replace("_", "-"): v for k, v in headers.items()})
+        res = conn.getresponse()
+        res.read()
+        conn.close()
+        return res
+
+    def status(self, port, **headers):
+        return self.ask(port, **headers).status
+
+    def basic(self, password="secret"):
+        return {"Authorization": "Basic " + base64.b64encode(f"alex:{password}".encode()).decode()}
+
+    def sign_in(self, port):
+        res = self.ask(port, "POST", "/api/session", X_Xrn_Client="web", **self.basic())
+        self.assertEqual(200, res.status)
+        return {"Cookie": res.getheader("Set-Cookie").split(";")[0], "X_Xrn_Client": "web"}
+
+    def a_token(self):
+        token, entry = HttpTest.a_token()
+        with open(os.path.join(self.dir, "device-tokens.json"), "w") as f:
+            json.dump({"tokens": [entry]}, f)
+        return {"Authorization": f"Bearer {token}"}
+
+    def test_a_sign_in_and_a_sign_out_count_on_a_server_without_the_block_and_the_other_way_round(self):
+        # The servers share a host and the cookie, and get the block one after another.
+        before, now = self.serve(self.program_before()), self.serve()
+        token = self.a_token()
+        for made, other in ((before, now), (now, before)):
+            cookie = self.sign_in(made)
+            self.assertEqual([200, 200], [self.status(made, **cookie), self.status(other, **cookie)])
+            self.ask(other, "DELETE", "/api/session", **cookie)
+            self.assertEqual([401, 401], [self.status(made, **cookie), self.status(other, **cookie)])
+            self.assertEqual(200, self.status(made, **self.sign_in(other)), "and the next sign-in is a new one")
+            self.assertEqual(200, self.status(made, **token))
+
+    def test_the_cookie_is_made_and_read_as_before(self):
+        # As the test above, where the commit before the block isn't at hand (a shallow clone).
+        with open(self.users, "w") as f:
+            f.write("alex:$2b$04$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ01234\n")
+        with open(os.path.join(self.dir, "session.key"), "w") as f:
+            f.write("k" * 32)
+        logins = srv.SharedLogin(self.users, srv.SERVICE)
+        with unittest.mock.patch.object(srv.time, "time", lambda: 1_800_000_000.5):
+            self.assertEqual(self.COOKIE, logins.make_session("alex"))
+            self.assertEqual("alex", logins.check_session(f"xrn_session={self.COOKIE}"))
+        with open(os.path.join(self.dir, "session.key")) as f:
+            self.assertEqual("k" * 32, f.read())
+
+    def test_a_restart_in_a_lockout_signs_no_one_out_and_no_one_back_in(self):
+        port = self.serve()
+        gone, token = self.sign_in(port), self.a_token()
+        self.ask(port, "DELETE", "/api/session", **gone)
+        cookie = self.sign_in(port)
+        for i in range(srv.FAIL_LIMIT):
+            self.assertEqual(401, self.status(port, **self.basic(f"wrong {i}")))
+        for port in (port, self.serve()):
+            self.assertEqual([200, 200, 401], [self.status(port, **way) for way in (cookie, token, gone)])
+        self.assertEqual(200, self.status(port, **self.basic()))
+
+    def test_a_damaged_sign_out_list_signs_no_one_out(self):
+        port = self.serve()
+        gone = self.sign_in(port)
+        self.ask(port, "DELETE", "/api/session", **gone)
+        cookie = self.sign_in(port)
+        with open(os.path.join(self.dir, "signed-out.json"), "w") as f:
+            f.write('{"half')
+        self.assertEqual([200, 401], [self.status(port, **way) for way in (cookie, gone)])
+        self.assertEqual(200, self.status(self.serve(), **cookie), "nor at a start")
+        self.ask(port, "DELETE", "/api/session", **cookie)
+        self.assertEqual([401, 401], [self.status(self.serve(), **way) for way in (cookie, gone)], "the next sign-out mends it")
 
 
 if __name__ == "__main__":

@@ -158,6 +158,19 @@ already found right (its auth cache, which the phone hits on every sync) clears 
 cookie never did (until 2026-11-18 any right login wiped the address's count, so a guesser behind
 the phone's address never ran out).
 
+What needs no guess is never refused by that count, nor added to it (since 2026-12-29): the web
+app's cookie, a right device token, and a password already found right from the same address, which
+stays known for ten minutes after it was last sent. Until then one app with an old password locked
+every device behind its address out for 15 minutes. A password the server doesn't know from that
+address gets the same 429, held as long, whether it is right or not. The known one is let through
+until ten different others have been tried there during the lockout: a guesser behind the phone's
+address gets ten more tries that way, not thousands. When the users file or the tokens can't be
+read, a login that may be right gets 503 and counts for nothing.
+
+All of the login is one block made for every xrn server, marked in `xrnloop-sync.py` with its
+SHA-256. Its master is `shared/xrn_login.py` in the home-server repo: change it there and run
+`shared/login-sync`. Edited here, it fails `test_the_block_is_the_masters_unedited`.
+
 The phone sends its password (Basic auth) with every request. The web app trades it once for a
 cookie (`POST /api/session`; `DELETE` signs out) and keeps nothing but a "signed in" hint in
 localStorage: the cookie is HttpOnly, so no script on the host (it also serves the calendar,
