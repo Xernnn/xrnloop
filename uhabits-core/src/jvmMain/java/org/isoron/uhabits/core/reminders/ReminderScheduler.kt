@@ -102,13 +102,14 @@ open class ReminderScheduler(
     @Synchronized
     open fun scheduleAll() {
         sys.log("ReminderScheduler", "Scheduling all alarms")
-        val reminderHabits = habitList.getFiltered(HabitMatcher.WITH_ALARM)
-        for (habit in reminderHabits) schedule(habit)
+        // xrnloop: gone through as it is. A filtered list follows this one for as long as the app
+        // runs, and a new one was made here at every command, reminder and look at the list.
+        for (habit in habitList) if (HabitMatcher.WITH_ALARM.matches(habit)) schedule(habit)
     }
 
     @Synchronized
     open fun hasHabitsWithReminders(): Boolean {
-        return !habitList.getFiltered(HabitMatcher.WITH_ALARM).isEmpty
+        return habitList.any { HabitMatcher.WITH_ALARM.matches(it) }
     }
 
     @Synchronized
