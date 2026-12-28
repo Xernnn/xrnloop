@@ -460,6 +460,33 @@ function writeHabit(uuid, data, deleted = false) {
   flush();
 }
 
+/**
+ * Habits deleted here whose Undo still shows, by uuid: on no page any more, and not yet deleted for
+ * anyone else. The phone drops a deleted habit at once, and makes a new one of a habit brought back:
+ * last in its order, and gone from its widgets. So the deletion is written when the notice goes, and
+ * an Undo has nothing to put back.
+ */
+const leaving = new Set();
+const isGone = (habit) => habit.deleted || leaving.has(habit.uuid);
+
+function deleteHabit({ uuid, data }) {
+  leaving.add(uuid);
+  toast(`${data.name || "Untitled"} · Deleted`, {
+    action: ["Undo", () => { leaving.delete(uuid); render(); }],
+    gone: () => finishDelete(uuid),
+    ms: 10000,
+  });
+  render();
+}
+
+function finishDelete(uuid) {
+  const habit = leaving.delete(uuid) && state.habits.get(uuid);
+  if (habit && !habit.deleted) writeHabit(uuid, habit.data, true);
+}
+
+// The page goes with a notice still up: the deletion waits in the queue for the next visit, if it can't go now.
+window.addEventListener("pagehide", () => [...leaving].forEach(finishDelete));
+
 let flushing = false;
 let flushTimer = 0;
 
@@ -844,7 +871,7 @@ function earnedBanner(news) {
 
 function visibleHabits() {
   return [...state.habits.values()]
-    .filter((h) => !h.deleted && (state.showArchived || !h.data.archived))
+    .filter((h) => !isGone(h) && (state.showArchived || !h.data.archived))
     .sort((a, b) => a.data.position - b.data.position || a.data.name.localeCompare(b.data.name));
 }
 
@@ -908,8 +935,8 @@ function draw() {
   // A day that had the keyboard keeps it across the redraw.
   const focused = document.activeElement?.dataset?.key;
   let view;
-  if (route === "habit" && habit && !habit.deleted) view = habitView(habit);
-  else if (route === "edit" && habit && !habit.deleted) view = editView(habit);
+  if (route === "habit" && habit && !isGone(habit)) view = habitView(habit);
+  else if (route === "edit" && habit && !isGone(habit)) view = editView(habit);
   else if (route === "new") view = editView(null, id === "numerical" ? L.NUMERICAL : L.YES_NO);
   else if (route === "review") view = reviewView(Math.max(0, Number(id) || 0));
   else if (route === "changes") view = changesView();
@@ -1091,7 +1118,7 @@ function listView() {
     lay.nums && h("div", { class: "nums" }, h("span", {}, "SCORE"), h("span", {}, "STREAK")),
     h("div", { class: "days" }, listHeads(order, gaps, today, lay.days > 7)));
 
-  const anyArchived = [...state.habits.values()].some((x) => !x.deleted && x.data.archived);
+  const anyArchived = [...state.habits.values()].some((x) => !isGone(x) && x.data.archived);
   const list = habits.length
     ? h("div", { class: "list", style: { "--cell": `${lay.cell}px`, "--name": `${lay.name}px` } },
       head, habits.map((habit) => habitRow(habit, order, gaps, lay)),
@@ -1852,17 +1879,27 @@ function menuItem(glyph, text, action) {
   return h("button", { class: "item", type: "button", onclick: () => { closePopover(); action(); } }, h("span", {}, glyph), text);
 }
 
-/** A short notice at the bottom (XrnSnackbar): text, an icon, and one action. */
-let toastEl = null;
+/**
+ * A short notice at the bottom (XrnSnackbar): text, an icon, and one action. `gone` runs once it
+ * has left without its action: its time is up, or another notice came.
+ */
+let dropToast = null;
 
-function toast(text, { icon: name, action, ms = 5000 } = {}) {
-  toastEl?.remove();
+function toast(text, { icon: name, action, gone, ms = 5000 } = {}) {
+  dropToast?.();
+  const leave = (then) => {
+    if (dropToast !== drop) return; // it has left already
+    dropToast = null;
+    el.remove();
+    then?.();
+  };
+  const drop = () => leave(gone);
   const el = h("div", { class: "toast", role: "status" },
     name && icon(name), h("span", {}, text),
-    action && h("button", { type: "button", onclick: () => { el.remove(); action[1](); } }, action[0]));
-  toastEl = el;
+    action && h("button", { type: "button", onclick: () => leave(action[1]) }, action[0]));
+  dropToast = drop;
   document.body.append(el);
-  setTimeout(() => el.remove(), ms);
+  setTimeout(drop, ms);
 }
 
 // ---- habit page ----------------------------------------------------------------------------
@@ -1906,8 +1943,7 @@ function habitView(habit) {
             h("button", {
               class: "btn danger",
               onclick: () => {
-                if (!confirm(`Delete "${name}" and its whole history, here and on the phone?`)) return;
-                writeHabit(habit.uuid, habit.data, true);
+                deleteHabit(habit);
                 location.hash = "#/";
               },
             }, "Delete")))),
@@ -2329,7 +2365,7 @@ function weekScore(habits, from, to) {
  * dayCount (WeekReview.kt) is the same, held to web/test/day-count-cases.json with this one.
  */
 function dayCount(day = L.todayNum()) {
-  const due = [...state.habits.values()].filter((x) => !x.deleted && !x.data.archived)
+  const due = [...state.habits.values()].filter((x) => !isGone(x) && !x.data.archived)
     .map((habit) => dayResult(habit, day)).filter((r) => r !== "skip" && r !== "auto");
   return { done: due.filter(isDone).length, due: due.length };
 }
@@ -2733,7 +2769,7 @@ function changesView() {
   const byDay = new Map(); // the day each was made on this clock, newest first
   for (const c of changes.list ?? []) {
     const habit = state.habits.get(c.habit);
-    if (!habit || habit.deleted) continue; // deleted here, before the server heard
+    if (!habit || isGone(habit)) continue; // deleted here, before the server heard
     const day = dayOfMs(c.at);
     if (!byDay.has(day)) byDay.set(day, []);
     byDay.get(day).push(c);
@@ -2776,4 +2812,4 @@ async function boot() {
 boot();
 
 // For web/test, which runs this file under node on stand-ins for a browser.
-export { blocksWeek, changesView, checkChoices, dayCell, dayContent, dayCount, dayHeads, dayKey, distinctEvents, formHabit, listHeads, ingest, listView, loginView, moveOnList, numberChoices, numberSheet, openSearch, prefs, putBack, settingsPanel, signIn, state, tapDay, weekReview, weekScore };
+export { blocksWeek, changesView, checkChoices, dayCell, dayContent, dayCount, dayHeads, dayKey, distinctEvents, formHabit, habitView, listHeads, ingest, listView, loginView, moveOnList, numberChoices, numberSheet, openSearch, prefs, putBack, settingsPanel, signIn, state, tapDay, weekReview, weekScore };
