@@ -219,14 +219,14 @@ def content_policy(web):
 
 # ---- login ---------------------------------------------------------------------------------
 
-# >>> xrn shared login, sha256 8b0fd82f9d38ac01d4187db653b81debee9aa94d7e907e2c784a46f086508484 >>>
+# >>> xrn shared login, sha256 d9a75f11cf2257b0d5dab2130898b3c85242ae61455e340052b343e774ced20c >>>
 # This block is one for every xrn server. Its master is shared/xrn_login.py in the home-server repo:
 # change it there, then run shared/login-sync, which writes it here and puts its SHA-256 on the line
 # above. A block edited here fails this repo's tests.
 #
 # What no guess can reach (a login cookie, a device token) is looked at before the count of wrong
-# logins and never touches it. A password is the one thing worth guessing, so only that is counted:
-# see SharedLogin.reserve_guess.
+# logins and never touches it. A password is the one thing worth guessing, so only that is counted,
+# and the same wrong one once: see SharedLogin.reserve_guess.
 import base64
 import fcntl
 import hashlib
@@ -476,20 +476,20 @@ class DeviceTokens:
         return tokens
 
     def check(self, header):
-        """(user, device, False) for a device token that signs in here; (None, "", True) for a right
-        one that is for other services only; (None, "", False) for anything else: no device token,
-        or a wrong or revoked one."""
+        """(user, device, False) for a device token that signs in here, [device] the name it was made
+        for, "" for none; (None, None, True) for a right one that is for other services only;
+        (None, None, False) for anything else: no device token, or a wrong or revoked one."""
         m = DEVICE_TOKEN.fullmatch(header[7:].strip()) if header.startswith("Bearer ") else None
         if not m:
-            return None, "", False
+            return None, None, False
         token_id, secret = m.groups()
         entry = self.current().get(token_id)
         right = hmac.compare_digest(hashlib.sha256(secret.encode()).hexdigest(),
                                     entry["sha256"] if entry else DEVICE_SPARE)
         if not (entry and right):
-            return None, "", False
+            return None, None, False
         if not self.names & entry["services"]:
-            return None, "", True
+            return None, None, True
         self.note(token_id)
         return entry["user"], entry["device"], False
 
@@ -517,7 +517,7 @@ class DeviceTokens:
 class LoginAnswer(NamedTuple):
     """What SharedLogin.check found: a user, or what to answer in place of what was asked for."""
     user: str | None = None
-    device: str = ""  # the device a token was made for, "" for any other login
+    device: str | None = None  # the name a device token was made for ("" when it has none), None for any other login
     code: int = 200
     text: str = ""
     headers: dict | None = None
@@ -528,19 +528,20 @@ class SharedLogin:
     cookies' key, their sign-outs and the device tokens lie beside it.
 
     service        what device-tokens.json calls this server; [old_names]: what it did before
+    tokens_beside  the users file device-tokens.json lies beside and whose users it names, if another
     realm          what a browser's own password box says, the service unless given
     cookie         the login cookie's name, or None for a server no page signs in to
     client_header  the header a page sends with the cookie, which another site's page can't"""
 
-    def __init__(self, users_path, service, *, old_names=(), realm=None, cookie="xrn_session",
-                 client_header="X-Xrn-Client"):
+    def __init__(self, users_path, service, *, old_names=(), tokens_beside=None, realm=None,
+                 cookie="xrn_session", client_header="X-Xrn-Client"):
         folder = os.path.dirname(users_path)
         self.users_path = users_path
         self.service = service
         self.realm = realm or service
         self.cookie = cookie
         self.client_header = client_header
-        self.devices = DeviceTokens(users_path, service, old_names)
+        self.devices = DeviceTokens(tokens_beside or users_path, service, old_names)
         if cookie:
             self.session_key = load_session_key(os.path.join(folder, "session.key"))
             self.signed_out = SignedOut(os.path.join(folder, "signed-out.json"))
@@ -548,8 +549,8 @@ class SharedLogin:
         self.fail_lock = threading.Lock()
         self.fail_settled = threading.Condition(self.fail_lock)  # a password being checked has been settled
         self.cache = {}  # login_key of a right password -> (user, users-file stamp, {address: until when})
-        self.failures = {}  # address -> [(when, user name tried)] of its recent wrong logins
-        self.checking = {}  # address -> how many of its logins are being checked right now
+        self.failures = {}  # address -> {login_key: (when, user name tried, users-file stamp)}, its recent wrong logins
+        self.checking = {}  # address -> [login_key] of its logins being checked right now
         self.looked = {}  # address -> {login_key looked up with no place left: when}; see remembered()
         self.held = threading.BoundedSemaphore(MAX_HELD)
         self.said = None  # the users file's fault last written to the log
@@ -589,21 +590,22 @@ class SharedLogin:
                     return LoginAnswer(code=403, text=outside)
             if user:
                 return LoginAnswer(user, device)
+            if header.startswith("Bearer xrndev_") and self.devices.fault:
+                self.hold()
+                return self.unsure()
 
         name, password = basic_login(header)
-        key = None if name is None else self.login_key(name, password)
-        user, place = self.reserve_guess(addr, key)
+        key = self.login_key(name, header if name is None else password)
+        user, way = self.reserve_guess(addr, name, key)
         if user:
             return LoginAnswer(user)
-        if not place:  # not checked: said and held alike whether the password was right or not
+        if way != "check":  # said and held alike whether the password was right or not
             self.hold()
-            return self.too_many(addr)
+            return self.too_many(addr) if way == "full" else required
         right, fault, stamp = None, None, None
         try:
             stamp = file_stamp(self.users_path)
             users, fault = self.users()
-            if not fault and header.startswith("Bearer xrndev_"):
-                fault = self.devices.fault
             if not fault:
                 right = name is not None and self.check_password(users, name, password)
         finally:
@@ -650,8 +652,9 @@ class SharedLogin:
         return found, fault
 
     def login_key(self, name, password):
-        """What a password is remembered by: keyed, so no one can try passwords against it elsewhere."""
-        return hmac.digest(self.secret, f"{name}:{password}".encode(), "sha256")
+        """What a login is remembered by, right or wrong ([name] None: no password, but a whole
+        header): keyed, so no one can try passwords against it elsewhere."""
+        return hmac.digest(self.secret, repr((name, password)).encode(), "sha256")
 
     @staticmethod
     def check_password(users, name, password):
@@ -675,7 +678,7 @@ class SharedLogin:
 
     def recent_failures(self, addr, now):
         """This address's wrong logins within FAIL_WINDOW_S; older ones are forgotten. Under fail_lock."""
-        recent = [f for f in self.failures.get(addr, ()) if now - f[0] < FAIL_WINDOW_S]
+        recent = {k: f for k, f in self.failures.get(addr, {}).items() if now - f[0] < FAIL_WINDOW_S}
         if recent:
             self.failures[addr] = recent
         else:
@@ -701,10 +704,12 @@ class SharedLogin:
         with self.fail_lock:
             now = time.monotonic()
             recent = self.recent_failures(addr, now)
-            return max(1, math.ceil(FAIL_WINDOW_S - (now - recent[0][0]))) if recent else 1
+            oldest = min((when for when, _, _ in recent.values()), default=now - FAIL_WINDOW_S)
+            return max(1, math.ceil(FAIL_WINDOW_S - (now - oldest)))
 
-    def remembered(self, addr, key, place, now):
+    def remembered(self, addr, key, place, now, today):
         """The user of a password already found right, which needs no guess, or None. Under fail_lock.
+        [today]: the users file's stamp, which it was found right at if it is to count.
 
         With a place left any address may use what the last check found. With none (a lockout, or
         every place taken), a look here would answer a guesser at the speed of a hash, where bcrypt
@@ -712,7 +717,6 @@ class SharedLogin:
         found right at, and only until FAIL_LIMIT different ones have been looked up there: a
         device goes on syncing while an app beside it repeats an old password, and a guesser
         behind the same address gets ten more tries in 15 minutes, not thousands."""
-        today = file_stamp(self.users_path)  # looked at for every password, known or not, so that both take as long
         looks = self.recent_looks(addr, now)
         user, stamp, until = self.cache.get(key, (None, None, {}))
         known = {a: t for a, t in until.items() if t > now and stamp == today}
@@ -725,15 +729,22 @@ class SharedLogin:
             self.looked.setdefault(addr, {}).setdefault(key, now)
         return None
 
-    def reserve_guess(self, addr, key=None):
-        """(None, True): there is a place to check a login from this address in, held until
-        settle_guess. (user, False): the password of [key] was found right before, and takes none.
-        (None, False): the address has used up its wrong logins.
+    def reserve_guess(self, addr, name, key):
+        """What to do with a login that has to be right to get in: (user, None) when its password
+        was found right before, and otherwise (None, one of these).
 
-        A login being checked holds a place because, counted only afterwards, guesses sent at once
-        all passed the limit while the first were still in bcrypt. It isn't a wrong login, though:
-        one that finds no place waits for it to be settled rather than being turned away, so two
-        devices signing in at once never lock each other out."""
+        "check"  check it: it holds a place in the address's count until settle_guess. Counted only
+                 afterwards, guesses sent at once all passed the limit while the first were still
+                 in bcrypt. Being checked isn't being wrong, though: a login that finds no place
+                 waits for one to be settled rather than being turned away, so two devices signing
+                 in at once never lock each other out.
+        "again"  this very login was wrong here within FAIL_WINDOW_S, and the users file hasn't
+                 changed since: refused as it was then, neither checked nor counted again. That is
+                 an app still sending the password from before a change, every minute and for days,
+                 not someone guessing. Counted each time, it locked out every device beside it;
+                 checked each time, it kept the phone at bcrypt. Only this address's own are known:
+                 elsewhere the quicker answer would tell a guesser what someone else has tried.
+        "full"   the address has used up its wrong logins."""
         with self.fail_settled:
             now = time.monotonic()
             if len(self.failures) > 10000 or len(self.looked) > 10000:  # a flood from many addresses
@@ -743,43 +754,56 @@ class SharedLogin:
                     self.recent_looks(a, now)
             while True:
                 now = time.monotonic()
-                wrong = len(self.recent_failures(addr, now))
-                place = wrong + self.checking.get(addr, 0) < FAIL_LIMIT
-                user = self.remembered(addr, key, place, now) if key else None
-                if user or wrong >= FAIL_LIMIT:
-                    return user, False
-                if place:
-                    self.checking[addr] = self.checking.get(addr, 0) + 1
+                today = file_stamp(self.users_path)
+                wrong, checking = self.recent_failures(addr, now), self.checking.get(addr, [])
+                full = len(wrong) >= FAIL_LIMIT
+                place = len(wrong) + len(checking) < FAIL_LIMIT
+                user, way = None, "full" if full else "check"
+                if key in wrong and wrong[key][2] == today:
+                    way = "full" if full else "again"
+                else:
+                    if name is not None:  # a token is never remembered, so looking for one tells nothing
+                        user = self.remembered(addr, key, place, now, today)
+                    if user:
+                        way = None
+                    elif not full and (key in checking or not place):
+                        self.fail_settled.wait(1)
+                        continue
+                if way == "check":
+                    self.checking[addr] = [*checking, key]
+                if way != "full":  # it may have waited, and been looked up as it did
                     looks = self.looked.get(addr, {})
-                    if looks.pop(key, None) and not looks:  # it waited, and is counted here instead
+                    if looks.pop(key, None) and not looks:
                         del self.looked[addr]
-                    return None, True
-                self.fail_settled.wait(1)
+                return user, way
 
-    def settle_guess(self, addr, name, right, key=None, stamp=None):
-        """A login reserve_guess gave a place has been checked. A wrong one counts against the
-        address, under the name it tried. A right one clears that name's mistakes from this address,
-        and no one else's: a device signing in mustn't give a guesser behind the same address its
-        guesses back. It is then remembered, with the users file's [stamp] from before it was read.
-        None, a check that broke, settles nothing."""
+    def settle_guess(self, addr, name, right, key, stamp):
+        """A login reserve_guess had checked is [right], or wrong: that counts against the address,
+        once for each login, from when it was first wrong, under the name it tried. A right one
+        clears that name's mistakes from this address, and no one else's: a device signing in
+        mustn't give a guesser behind the same address its guesses back. Either is remembered with
+        the users file's [stamp] from before the check. None, a check that broke, settles nothing."""
         name = (name or "")[:64]
+        if not stamp or stamp[0] == "unreadable":
+            stamp = ()  # which no file has, so it is checked again
         with self.fail_settled:
-            left = self.checking.get(addr, 1) - 1
-            if left > 0:
-                self.checking[addr] = left
-            else:
+            checking = self.checking.get(addr, [])
+            if key in checking:
+                checking.remove(key)
+            if not checking:
                 self.checking.pop(addr, None)
             now = time.monotonic()
+            wrong = self.recent_failures(addr, now)
             if right is False:
-                self.failures.setdefault(addr, []).append((now, name))
+                self.failures[addr] = {**wrong, key: (wrong[key][0] if key in wrong else now, name, stamp)}
             elif right:
-                kept = [f for f in self.failures.get(addr, ()) if f[1] != name]
+                kept = {k: f for k, f in wrong.items() if f[1] != name}
                 if kept:
                     self.failures[addr] = kept
                 else:
                     self.failures.pop(addr, None)
                 self.cache = {k: v for k, v in self.cache.items() if v[1] == stamp and max(v[2].values()) > now}
-                if stamp and stamp[0] != "unreadable":
+                if stamp:
                     until = self.cache[key][2] if key in self.cache else {}
                     self.cache[key] = (name, stamp, {**until, addr: now + AUTH_CACHE_S})
             self.fail_settled.notify_all()

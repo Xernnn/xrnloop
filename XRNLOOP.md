@@ -167,6 +167,10 @@ until ten different others have been tried there during the lockout: a guesser b
 address gets ten more tries that way, not thousands. When the users file or the tokens can't be
 read, a login that may be right gets 503 and counts for nothing.
 
+The same wrong login sent again from its address counts once, and isn't checked again until the
+users file changes: an app that goes on sending an old password neither locks the address out nor
+keeps the server at bcrypt.
+
 All of the login is one block made for every xrn server, marked in `xrnloop-sync.py` with its
 SHA-256. Its master is `shared/xrn_login.py` in the home-server repo: change it there and run
 `shared/login-sync`. Edited here, it fails `test_the_block_is_the_masters_unedited`.

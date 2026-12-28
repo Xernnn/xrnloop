@@ -1155,8 +1155,8 @@ class HttpTest(unittest.TestCase):
 
     def test_wrong_passwords_lock_out_that_address_only(self):
         guesser = {"X-Forwarded-For": "203.0.113.9"}  # as Funnel's proxy passes it on
-        for _ in range(srv.FAIL_LIMIT):
-            self.assertEqual(401, self.status_of("/api/changes?since=0", password="nope", headers=guesser))
+        for i in range(srv.FAIL_LIMIT):
+            self.assertEqual(401, self.status_of("/api/changes?since=0", password=f"nope {i}", headers=guesser))
         # Locked out now, even with the right password; everyone else isn't.
         self.assertEqual(429, self.status_of("/api/changes?since=0", headers=guesser))
         self.assertEqual(200, self.status_of("/api/changes?since=0", headers={"X-Forwarded-For": "203.0.113.10"}))
@@ -1164,14 +1164,14 @@ class HttpTest(unittest.TestCase):
     def test_a_made_up_first_hop_doesnt_dodge_the_lockout(self):
         for i in range(srv.FAIL_LIMIT):
             forwarded = {"X-Forwarded-For": f"198.51.100.{i}, 203.0.113.20"}  # what a proxy appends to
-            self.assertEqual(401, self.status_of("/api/changes?since=0", password="nope", headers=forwarded))
+            self.assertEqual(401, self.status_of("/api/changes?since=0", password=f"nope {i}", headers=forwarded))
         forwarded = {"X-Forwarded-For": "198.51.100.200, 203.0.113.20"}
         self.assertEqual(429, self.status_of("/api/changes?since=0", headers=forwarded))
 
     def test_an_ipv6_guesser_is_its_64_not_each_address_in_it(self):
         for i in range(srv.FAIL_LIMIT):  # a new address of its own /64 for every guess
             guesser = {"X-Forwarded-For": f"2001:db8:1:2::{i + 1:x}"}
-            self.assertEqual(401, self.status_of("/api/changes?since=0", password="nope", headers=guesser))
+            self.assertEqual(401, self.status_of("/api/changes?since=0", password=f"nope {i}", headers=guesser))
         self.assertEqual(429, self.status_of("/api/changes?since=0", headers={"X-Forwarded-For": "2001:db8:1:2:aaaa::1"}))
         self.assertEqual(200, self.status_of("/api/changes?since=0", headers={"X-Forwarded-For": "2001:db8:1:3::1"}))
         self.assertEqual("203.0.113.40", srv.guesser("::ffff:203.0.113.40"))
@@ -1195,7 +1195,7 @@ class HttpTest(unittest.TestCase):
             start = time.monotonic()
             status = self.raw("GET", "/api/changes?since=0", headers={"X-Forwarded-For": addr, **headers})[0]
             return status, time.monotonic() - start
-        srv.logins.failures["203.0.113.61"] = [(time.monotonic(), "alex")] * srv.FAIL_LIMIT  # locked out
+        srv.logins.failures["203.0.113.61"] = {i: (time.monotonic(), "alex", ()) for i in range(srv.FAIL_LIMIT)}  # locked out
         with unittest.mock.patch.object(srv, "FAIL_DELAY_S", 0.5):
             for addr, status in (("203.0.113.60", 401), ("203.0.113.61", 429)):
                 got, took = timed(addr)
@@ -1212,9 +1212,9 @@ class HttpTest(unittest.TestCase):
         guesser = {"X-Forwarded-For": "203.0.113.30"}
         limit, n = 3, 12  # a limit the test server's listen backlog lets every guess reach at once
         start = threading.Barrier(n)
-        def guess(_):
+        def guess(i):
             start.wait()
-            return self.status_of("/api/changes?since=0", password="nope", headers=guesser)
+            return self.status_of("/api/changes?since=0", password=f"nope {i}", headers=guesser)
         with unittest.mock.patch.object(srv.logins, "check_password", slow_wrong), unittest.mock.patch.object(srv, "FAIL_LIMIT", limit):
             with concurrent.futures.ThreadPoolExecutor(n) as pool:
                 statuses = list(pool.map(guess, range(n)))
@@ -1229,14 +1229,14 @@ class HttpTest(unittest.TestCase):
         # A login for one account wiped the whole address's count: guesses at another name from
         # the same address started over with every login of the first.
         addr = "203.0.113.80"
-        for _ in range(5):
-            self.assertEqual(401, self.guess_as("admin", "nope", addr))
-        for _ in range(4):
-            self.assertEqual(401, self.guess_as("alex", "nope", addr))
+        for i in range(5):
+            self.assertEqual(401, self.guess_as("admin", f"nope {i}", addr))
+        for i in range(4):
+            self.assertEqual(401, self.guess_as("alex", f"more {i}", addr))
         srv.logins.cache.clear()
         self.assertEqual(200, self.guess_as("alex", "secret", addr))  # alex's four go, admin's five stay
-        for _ in range(srv.FAIL_LIMIT - 5):
-            self.assertEqual(401, self.guess_as("admin", "nope", addr))
+        for i in range(srv.FAIL_LIMIT - 5):
+            self.assertEqual(401, self.guess_as("admin", f"again {i}", addr))
         self.assertEqual(429, self.guess_as("admin", "nope", addr))
 
     def test_a_device_sending_the_password_it_had_clears_nothing(self):
@@ -1246,8 +1246,8 @@ class HttpTest(unittest.TestCase):
         # a session, not a login.
         addr = "203.0.113.81"
         self.assertEqual(200, self.guess_as("alex", "secret", addr))  # the phone, signed in
-        for _ in range(srv.FAIL_LIMIT - 1):
-            self.assertEqual(401, self.guess_as("alex", "nope", addr))
+        for i in range(srv.FAIL_LIMIT - 1):
+            self.assertEqual(401, self.guess_as("alex", f"nope {i}", addr))
             self.assertEqual(200, self.guess_as("alex", "secret", addr))  # it syncs on
         self.assertEqual(401, self.guess_as("alex", "nope", addr))
         self.assertEqual(429, self.guess_as("alex", "nope", addr))
@@ -1263,7 +1263,7 @@ class HttpTest(unittest.TestCase):
             return real(*login)
         with unittest.mock.patch.object(srv, "FAIL_LIMIT", 3):
             self.assertEqual(401, self.guess_as("alex", "nope", addr))
-            self.assertEqual(401, self.guess_as("alex", "nope", addr))  # one place left
+            self.assertEqual(401, self.guess_as("alex", "nope either", addr))  # one place left
             srv.logins.cache.clear()
             start = threading.Barrier(2)
             def login(_):
@@ -1776,6 +1776,21 @@ class HttpTest(unittest.TestCase):
             self.assertEqual(429, self.guess_as("alex", "wrong again", addr))
             self.assertEqual(200, self.guess_as("alex", "secret", addr))
 
+    def test_an_app_that_goes_on_sending_an_old_password_counts_once(self):
+        # Every sync of it was another wrong login: ten minutes of them locked out the address, for
+        # as long as the app ran, and each cost the server a bcrypt check.
+        import bcrypt
+
+        addr, token = "203.0.113.156", self.a_token()[0]
+        with unittest.mock.patch.object(bcrypt, "checkpw", wraps=bcrypt.checkpw) as checkpw:
+            for _ in range(3 * srv.FAIL_LIMIT):
+                self.assertEqual(401, self.guess_as("alex", "last year's", addr))
+                self.assertEqual(401, self.bearer(token, addr))  # nor does one with a revoked token
+        self.assertEqual(1, checkpw.call_count)
+        for i in range(srv.FAIL_LIMIT - 2):  # ten different ones are still ten
+            self.assertEqual(401, self.guess_as("alex", f"wrong {i}", addr))
+        self.assertEqual([429, 429], [self.guess_as("alex", p, addr) for p in ("one more", "last year's")])
+
     def test_a_lockout_never_refuses_the_web_apps_cookie(self):
         addr = "203.0.113.152"
         web = {**self.as_web(self.a_cookie(int(time.time()) + 8500)), "X-Forwarded-For": addr}
@@ -1876,8 +1891,8 @@ class HttpTest(unittest.TestCase):
                  self.a_token()[0],  # an id that isn't there
                  "xrnhub_" + token[7:],  # another kind of token
                  "not-a-token"]
-        for i in range(srv.FAIL_LIMIT):
-            self.assertEqual(401, self.bearer(wrong[i % len(wrong)], addr))
+        for bad in wrong + [self.a_token()[0] for _ in range(srv.FAIL_LIMIT - len(wrong))]:
+            self.assertEqual(401, self.bearer(bad, addr))
         self.assertEqual(429, self.bearer(wrong[0], addr), "locked out")
         self.assertEqual(200, self.bearer(token, addr), "but the right token is no guess")
 
