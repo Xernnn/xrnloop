@@ -200,18 +200,38 @@ function color(habit) {
   return p[habit.data.color] ?? p[8];
 }
 
-/** Text on a habit's colour: near-black on a light one, white on a dark one (as the phone). */
-function onColor(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  const lin = (c) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-  const lum = 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
-  return lum > 0.19 ? "#18181B" : "#FFFFFF";
+const channels = (hex) => [16, 8, 0].map((shift) => (parseInt(hex.slice(1), 16) >> shift) & 255);
+
+function luminance(hex) {
+  const [r, g, b] = channels(hex).map((c) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** The colour custom properties a habit's parts read: --c, and --on-c for text on it. */
+/** Text on a habit's colour: black on a light one, white on a dark one, whichever reads at 4.5 to 1. */
+const onColor = (hex) => (luminance(hex) > 0.18 ? "#000000" : "#FFFFFF");
+
+/** What a habit's words stand on at their hardest: a row under the pointer, or a sheet. */
+const WORD_GROUND = { light: "#F2F2F4", dark: "#323237", black: "#121214" };
+
+/**
+ * A habit's colour for its words: as it is where that reads at 4.5 to 1, else as much darker (on the
+ * dark themes, lighter) as that takes. Its yellow was 2 to 1 on white.
+ */
+function wordColor(hex) {
+  const ground = luminance(WORD_GROUND[themeName()]) + 0.05;
+  const toward = themeName() === "light" ? 0 : 255;
+  for (let share = 0; ; share += 0.02) {
+    const ink = share ? "#" + channels(hex).map((c) => Math.round(c + (toward - c) * share).toString(16).padStart(2, "0")).join("") : hex;
+    const lum = luminance(ink) + 0.05;
+    if (Math.max(lum, ground) / Math.min(lum, ground) >= 4.5) return ink;
+  }
+}
+
+/** The colour custom properties a habit's parts read: --c for marks and bars, --ct for words, and --on-c for words on --c. */
 function habitColors(habit) {
   const c = color(habit);
-  return { "--c": habit.data.archived ? "var(--muted)" : c, "--on-c": onColor(c) };
+  const { archived } = habit.data;
+  return { "--c": archived ? "var(--muted)" : c, "--ct": archived ? "var(--muted)" : wordColor(c), "--on-c": onColor(c) };
 }
 
 // ---- glyphs -------------------------------------------------------------------------------
@@ -1278,7 +1298,7 @@ function habitRow(habit, order, gaps, lay) {
     h("div", { class: "who", title: `${name} · ${L.describeFrequency(habit)}` },
       scoreRing(habit, sm.score),
       h("div", { class: "label" },
-        h("a", { class: "name" + (isEmojiName(name) ? " emoji" : ""), href: `#/habit/${habit.uuid}`, "data-key": habit.uuid, style: { color: "var(--c)" } }, name)),
+        h("a", { class: "name" + (isEmojiName(name) ? " emoji" : ""), href: `#/habit/${habit.uuid}`, "data-key": habit.uuid, style: { color: "var(--ct)" } }, name)),
       linkBadge(habit)),
     lay.nums && h("div", { class: "nums" },
       h("span", { class: "score" }, `${Math.round(sm.score * 100)}%`),
@@ -1929,7 +1949,7 @@ function habitView(habit) {
           scoreRing(habit, sm.score, 64, 7),
           h("div", { class: "info" },
             h("div", { class: "named" },
-              h("h1", { class: isEmojiName(name) ? "emoji" : "", style: { color: "var(--c)" } }, name),
+              h("h1", { class: isEmojiName(name) ? "emoji" : "", style: { color: "var(--ct)" } }, name),
               linkBadge(habit)),
             habit.data.question && h("div", { class: "q" }, habit.data.question),
             h("div", { class: "chips" },
@@ -1951,14 +1971,14 @@ function habitView(habit) {
       h("section", { class: "card" },
         h("h2", {}, "Overview"),
         h("div", { class: "stats" },
-          h("div", { class: "stat" }, h("b", { style: { color: "var(--c)" } }, pct(sm.score)), h("span", {}, "Score")),
+          h("div", { class: "stat" }, h("b", { style: { color: "var(--ct)" } }, pct(sm.score)), h("span", {}, "Score")),
           h("div", { class: "stat" }, h("b", {}, delta(30)), h("span", {}, "Month")),
           h("div", { class: "stat" }, h("b", {}, delta(365)), h("span", {}, "Year")),
           h("div", { class: "stat" }, h("b", {}, total), h("span", {}, numerical ? `Total ${habit.data.unit}` : "Total")))),
       h("section", { class: "card" },
         h("h2", {}, "Streak"),
         h("div", { class: "stats" },
-          h("div", { class: "stat" }, h("b", { style: { color: "var(--c)" } }, sm.currentStreak), h("span", {}, "Current (days)")),
+          h("div", { class: "stat" }, h("b", { style: { color: "var(--ct)" } }, sm.currentStreak), h("span", {}, "Current (days)")),
           h("div", { class: "stat" }, h("b", {}, sm.bestStreak), h("span", {}, "Best (days)")),
           h("div", { class: "stat" }, h("b", {}, sm.streaks.length), h("span", {}, "Streaks")))),
       scoreCard(habit, sm, today),
@@ -2037,14 +2057,14 @@ function historyCard(habit, sm, today) {
         if (entry && entry.value >= 0 && entry.value !== L.SKIP && meets(habit, amount) && (amount > 0 || habit.data.targetType === L.AT_MOST)) {
           fill = c; ink = onC;
         } else if (amount > 0) {
-          fill = c; opacity = 0.35; ink = "var(--text)";
+          fill = c; opacity = 0.3; ink = "var(--text)";
         }
       } else if (computed === L.YES_MANUAL) {
         fill = c; ink = onC;
       } else if (computed === L.YES_AUTO) {
-        fill = c; opacity = 0.4; ink = "var(--text)";
+        fill = c; opacity = 0.3; ink = "var(--text)";
       } else if (computed === L.SKIP) {
-        fill = c; opacity = 0.18;
+        fill = c; opacity = 0.18; ink = "var(--text)";
       }
       const x = left + w * (cell + gap), y = top + d * (cell + gap);
       const label = dateLong.format(L.dayDate(day));
@@ -2644,7 +2664,7 @@ function blocksSection(days, today) {
         const k = v > 0 ? 0.18 + 0.82 * (v / top) : 0;
         const word = `${dateLong.format(L.dayDate(days[i]))}: ${format(v)}`;
         return h("div", { class: "wk-cell" + (days[i] > today ? " future" : "") },
-          days[i] <= today && h("i", { class: v > 0 ? (k > 0.55 ? "strong" : "") : "zero", style: { "--k": k ? k.toFixed(3) : null }, title: word }, v > 0 ? format(v) : ""));
+          days[i] <= today && h("i", { class: v > 0 ? "" : "zero", style: { "--k": k ? k.toFixed(3) : null }, title: word }, v > 0 ? format(v) : ""));
       }),
       h("div", { class: "wk-share" }, h("b", {}, total)),
       h("div", {}));
@@ -2813,4 +2833,4 @@ async function boot() {
 boot();
 
 // For web/test, which runs this file under node on stand-ins for a browser.
-export { blocksWeek, changesView, checkChoices, dayCell, dayContent, dayCount, dayHeads, dayKey, distinctEvents, formHabit, habitView, listHeads, ingest, listView, loginView, moveOnList, numberChoices, numberSheet, openSearch, prefs, putBack, settingsPanel, signIn, state, tapDay, weekReview, weekScore };
+export { blocksWeek, changesView, checkChoices, dayCell, dayContent, dayCount, dayHeads, dayKey, distinctEvents, formHabit, habitColors, habitView, listHeads, ingest, listView, loginView, moveOnList, numberChoices, numberSheet, openSearch, prefs, putBack, settingsPanel, signIn, state, tapDay, weekReview, weekScore };
