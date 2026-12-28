@@ -649,6 +649,17 @@ class AutoTest(unittest.TestCase):
         self.assertEqual(1, len(self.asked))
         self.assertIsNone(self.value("scale", "2026-11-14"))
 
+    def test_an_answer_with_something_missing_stops_only_its_own_rule(self):
+        self.store.apply({"habits": [{"uuid": "cards", "mtime": 1, "data": {"name": "Cards"}},
+                                     {"uuid": "study", "mtime": 1, "data": {"name": "Study", "type": 1}}]})
+        rules = [{"habit": "Cards", "from": "cards"}, {"habit": "study", "from": "cards"}, *self.SCALE]
+        answers = {"/api/v1/cards/days": {"cards": 9, "days": [{"day": "2026-11-14", "newLeft": 0}]},
+                   "/api/v1/health/weight": {"weighings": [{"at": self.at(14, 7)}]}}
+        wrote, problems = self.round(rules, answers)
+        self.assertEqual("cards: 'dueLeft'", problems[0])
+        self.assertIn("weight 2026-11-14 yes", wrote, "the rules after it still run")
+        self.assertIsNotNone(self.store.auto_closed(), "and the day is still closed")
+
     def test_a_change_made_meanwhile_wins(self):
         self.store.apply({"entries": [{"habit": "scale", "date": "2026-11-14", "value": NO, "notes": "", "mtime": 5}]})
 
