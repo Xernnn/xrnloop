@@ -33,7 +33,10 @@ class AutoBackup(private val context: Context) {
 
     private val backupPattern = Regex("^Loop Habits Backup .+\\.db$")
 
-    fun run(keep: Int = 5) {
+    /** xrnloop: one at a time, or two looks at the list close together would each make one. */
+    fun run(keep: Int = 5) = synchronized(DatabaseUtils) { backUp(keep) }
+
+    private fun backUp(keep: Int) {
         Log.i("AutoBackup", "Starting automatic backups...")
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
         val uriString = prefs.getString("publicBackupFolder", null)

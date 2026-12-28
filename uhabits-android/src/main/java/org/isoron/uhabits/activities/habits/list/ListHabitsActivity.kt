@@ -136,9 +136,11 @@ class ListHabitsActivity : AppCompatActivity(), Preferences.Listener {
             }
         }
 
-        taskRunner.run {
+        // xrnloop: executed, not Kotlin's own "run", which copied the database on this thread
+        // each day before the list could show
+        taskRunner.execute {
             try {
-                AutoBackup(this@ListHabitsActivity).run()
+                AutoBackup(applicationContext).run()
                 appComponent.widgetUpdater.updateWidgets()
             } catch (e: Exception) {
                 Log.e("ListHabitActivity", "TaskRunner failed", e)
