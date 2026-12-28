@@ -263,9 +263,11 @@
                 android:resource="@xml/widget_target_info" />
         </receiver>
 
+        <!-- xrnloop: the reminders' alarms and notifications name it and are sent as this app, and
+             the start of the phone comes from the system, so no other app needs to reach it. -->
         <receiver
             android:name=".receivers.ReminderReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>

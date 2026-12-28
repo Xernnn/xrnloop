@@ -32,13 +32,19 @@ import javax.xml.parsers.DocumentBuilderFactory
  */
 class WidgetReceiverExportTest {
     @Test
-    fun noOtherAppCanSendTheWidgetsTicks() {
+    fun noOtherAppCanSendTheWidgetsTicks() = assertEquals("false", exported(".receivers.WidgetReceiver"))
+
+    /** Nor show or put away a reminder: its alarms and notifications name it, and the start is the system's. */
+    @Test
+    fun noOtherAppCanSendTheRemindersActions() = assertEquals("false", exported(".receivers.ReminderReceiver"))
+
+    private fun exported(name: String): String {
         val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
         val manifest = factory.newDocumentBuilder().parse(File("src/main/AndroidManifest.xml"))
         val receivers = manifest.getElementsByTagName("receiver")
-        val widget = (0 until receivers.length).map { receivers.item(it) as Element }
-            .single { it.getAttributeNS(ANDROID, "name") == ".receivers.WidgetReceiver" }
-        assertEquals("false", widget.getAttributeNS(ANDROID, "exported"))
+        return (0 until receivers.length).map { receivers.item(it) as Element }
+            .single { it.getAttributeNS(ANDROID, "name") == name }
+            .getAttributeNS(ANDROID, "exported")
     }
 
     companion object {

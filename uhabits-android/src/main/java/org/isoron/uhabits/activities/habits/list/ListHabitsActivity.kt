@@ -177,9 +177,10 @@ class ListHabitsActivity : AppCompatActivity(), Preferences.Listener {
             val habitId = intent.extras?.getLong("habit")
             val timestampMillis = intent.extras?.getLong("timestamp")
             if (habitId != null && timestampMillis != null) {
-                val habit = appComponent.habitList.getById(habitId)!!
+                // xrnloop: any app can open this screen, and a widget can outlive its habit
+                val habit = appComponent.habitList.getById(habitId)
                 val date = LocalDate.fromUnixTime(timestampMillis)
-                component.listHabitsBehavior.onEdit(habit, date, 0f, 0f)
+                if (habit != null) component.listHabitsBehavior.onEdit(habit, date, 0f, 0f)
             }
         }
         intent = null
