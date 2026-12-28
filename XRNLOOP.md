@@ -237,7 +237,8 @@ ticks from the web app as they happen. After a failed poll it stays away from th
 429, and 30 minutes after a wrong password, cut short as soon as the sync settings change. It
 used to retry only after failures quicker than 2 s, and the server holds a wrong-password answer
 for 2 s, so a phone with an old password sent 246 requests in 12 minutes. The web app's live
-updates back off from 5 s to a minute the same way.
+updates back off from 5 s to a minute the same way. A page nobody is looking at (another tab, a
+window behind) asks for nothing, and asks at once when it is looked at again (`untilSeen`).
 
 ### Where a tick came from (`auto`)
 
