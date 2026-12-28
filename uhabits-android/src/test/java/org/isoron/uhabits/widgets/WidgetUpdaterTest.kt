@@ -41,7 +41,7 @@ import org.robolectric.annotation.Config
 class WidgetUpdaterTest {
     private val app = RuntimeEnvironment.getApplication() as HabitsApplication
     private val sent = mutableListOf<Intent>()
-    private val context = object : ContextWrapper(app) {
+    private val phone = object : ContextWrapper(app) {
         override fun sendBroadcast(intent: Intent) {
             sent += intent
         }
@@ -55,10 +55,10 @@ class WidgetUpdaterTest {
         override suspend fun await() = Unit
     }
     private val updater = app.component.run {
-        WidgetUpdater(context, commandRunner, atOnce, widgetPreferences, IntentScheduler(app, pendingIntentFactory), preferences)
+        WidgetUpdater(phone, commandRunner, atOnce, widgetPreferences, IntentScheduler(app, pendingIntentFactory), preferences)
     }
 
-    private fun told() = sent.map { it.component!!.shortClassName to it.getIntArrayExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS)!!.toList() }
+    private fun told() = sent.map { it.component!!.className.substringAfterLast('.') to it.getIntArrayExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS)!!.toList() }
 
     @Test
     fun aHomeScreenWithoutWidgetsIsLeftAlone() {
@@ -76,9 +76,9 @@ class WidgetUpdaterTest {
             app.component.widgetPreferences.addWidget(id, longArrayOf(habit))
         }
         updater.updateWidgets(2L)
-        assertEquals(listOf(".widgets.CheckmarkWidgetProvider" to listOf(6)), told())
+        assertEquals(listOf("CheckmarkWidgetProvider" to listOf(6)), told())
         sent.clear()
         updater.updateWidgets()
-        assertEquals(listOf(".widgets.CheckmarkWidgetProvider" to listOf(5, 6)), told().map { (name, ids) -> name to ids.sorted() })
+        assertEquals(listOf("CheckmarkWidgetProvider" to listOf(5, 6)), told().map { (name, ids) -> name to ids.sorted() })
     }
 }
