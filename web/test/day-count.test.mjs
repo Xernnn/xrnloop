@@ -34,18 +34,19 @@ for (const sample of cases) {
   });
 }
 
-const shown = () => made.filter((n) => n.class === "count").map((n) => n.children.join(""));
+const shown = () => made.filter((n) => n.class === "today-label").map((n) => n.children.filter(Boolean).map((c) => c.children?.join("") ?? "").join(" ").trim());
 
-test("the list says it beside Today, and nothing when nothing is due", async () => {
+// The review's "Done" counts the goals already met too: 6/12 on a day the list had as "Today 4/10".
+test("the list says what it counts, the habits due, and Today when nothing is", async () => {
   document.documentElement.clientWidth = 1280;
   const app = await at(cases[0]);
   fresh();
   app.listView();
-  assert.deepEqual(shown(), ["1/3"]);
+  assert.deepEqual(shown(), ["Due 1/3"]);
   app.state.habits.clear();
   fresh();
   app.listView();
-  assert.deepEqual(shown(), []);
+  assert.deepEqual(shown(), ["Today"]);
 });
 
 test("a deleted habit isn't counted", async () => {

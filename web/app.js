@@ -1114,7 +1114,7 @@ function listView() {
   const count = dayCount(today);
 
   const head = h("div", { class: "lrow head" },
-    h("div", { class: "who" }, h("span", { class: "today-label" }, h("b", {}, "Today"), count.due > 0 && h("b", { class: "count" }, `${count.done}/${count.due}`), lay.name >= 170 && dayWeek.format(L.dayDate(today)))),
+    h("div", { class: "who" }, h("span", { class: "today-label" }, h("b", {}, count.due > 0 ? "Due" : "Today"), count.due > 0 && h("b", { class: "count" }, `${count.done}/${count.due}`), lay.name >= 170 && dayWeek.format(L.dayDate(today)))),
     lay.nums && h("div", { class: "nums" }, h("span", {}, "SCORE"), h("span", {}, "STREAK")),
     h("div", { class: "days" }, listHeads(order, gaps, today, lay.days > 7)));
 
