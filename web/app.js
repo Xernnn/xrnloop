@@ -1275,10 +1275,10 @@ function habitRow(habit, order, gaps, lay) {
   const sm = summary(habit);
   const name = habit.data.name || "Untitled";
   return h("div", { class: "lrow habitrow" + (habit.data.archived ? " archived" : ""), "data-habit": habit.uuid, hidden: !found(habit), style: habitColors(habit) },
-    h("div", { class: "who", onclick: () => (location.hash = `#/habit/${habit.uuid}`), title: `${name} · ${L.describeFrequency(habit)}` },
+    h("div", { class: "who", title: `${name} · ${L.describeFrequency(habit)}` },
       scoreRing(habit, sm.score),
       h("div", { class: "label" },
-        h("div", { class: "name" + (isEmojiName(name) ? " emoji" : ""), style: { color: "var(--c)" } }, name)),
+        h("a", { class: "name" + (isEmojiName(name) ? " emoji" : ""), href: `#/habit/${habit.uuid}`, "data-key": habit.uuid, style: { color: "var(--c)" } }, name)),
       linkBadge(habit)),
     lay.nums && h("div", { class: "nums" },
       h("span", { class: "score" }, `${Math.round(sm.score * 100)}%`),
@@ -1321,9 +1321,10 @@ function dayCell(habit, day, gap) {
   const date = L.dayStr(day);
   const [cls, content] = dayContent(habit, day);
   const label = `${habit.data.name}, ${dateLong.format(L.dayDate(day))}`;
+  const value = habit.data.type === L.NUMERICAL ? entriesOf(habit.uuid).get(date)?.value : summary(habit).computed.get(day);
   const btn = h("button", {
     type: "button", class: `cell ${cls}` + (gap ? " wk" : ""),
-    title: label, "aria-label": label, "data-key": `${habit.uuid}/${date}`,
+    title: label, "aria-label": `${label} · ${changeWord(habit, { value })}`, "data-key": `${habit.uuid}/${date}`,
   }, content);
   dayGesture(btn, habit, date);
   return btn;
@@ -1534,8 +1535,8 @@ function moveOnList(at, [dr, dc], rows, cols) {
   return [clamp(at[0] + dr, 0, rows - 1), clamp(at[1] + dc, 0, cols - 1)];
 }
 
-/** The days on the list, a row for each habit the search leaves in it. */
-const listCells = () => [...document.querySelectorAll(".list .habitrow")].filter((row) => !row.hidden).map((row) => [...row.querySelectorAll(".cell")]);
+/** What the keyboard moves between on the list: a row for each habit the search leaves in it, its name and its days. */
+const listCells = () => [...document.querySelectorAll(".list .habitrow")].filter((row) => !row.hidden).map((row) => [...row.querySelectorAll(".name, .cell")]);
 
 /** The keyboard to today's day of the first habit shown. */
 function focusToday() {
@@ -1544,7 +1545,7 @@ function focusToday() {
   (first?.find((c) => c.dataset.key?.endsWith(today)) ?? first?.[0])?.focus();
 }
 
-// The arrows, or j k and h l, go between the habits and the days; the first goes to today on the
+// The arrows, or j k and h l, go between the habits, by name, and the days; the first goes to today on the
 // first habit. Only on the list, and not while a sheet, the keys or a menu are open.
 document.addEventListener("keydown", (e) => {
   const move = LIST_MOVES[e.key];
@@ -1552,7 +1553,7 @@ document.addEventListener("keydown", (e) => {
   if (e.target instanceof Element && e.target.closest("input, textarea, select")) return;
   const rows = listCells();
   if (!rows.length || !rows[0].length) return;
-  const cell = e.target instanceof Element ? e.target.closest(".habitrow .cell") : null;
+  const cell = e.target instanceof Element ? e.target.closest(".habitrow :is(.name, .cell)") : null;
   const r = cell ? rows.findIndex((cells) => cells.includes(cell)) : -1;
   e.preventDefault();
   if (r < 0) return focusToday();
