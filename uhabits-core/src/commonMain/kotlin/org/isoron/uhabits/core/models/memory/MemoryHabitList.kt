@@ -22,6 +22,7 @@ import org.isoron.platform.Synchronized
 import org.isoron.uhabits.core.models.Habit
 import org.isoron.uhabits.core.models.HabitList
 import org.isoron.uhabits.core.models.HabitMatcher
+import org.isoron.uhabits.core.models.ModelObservable
 
 /**
  * In-memory implementation of [HabitList].
@@ -48,6 +49,7 @@ open class MemoryHabitList : HabitList {
     private var comparator: Comparator<Habit>? =
         getComposedComparatorByOrder(primaryOrder, secondaryOrder)
     private var parent: MemoryHabitList? = null
+    private val follow = ModelObservable.Listener { loadFromParent() }
 
     constructor() : super()
     constructor(
@@ -59,8 +61,12 @@ open class MemoryHabitList : HabitList {
         this.comparator = comparator
         primaryOrder = parent.primaryOrder
         secondaryOrder = parent.secondaryOrder
-        parent.observable.addListener { loadFromParent() }
+        parent.observable.addListener(follow)
         loadFromParent()
+    }
+
+    override fun stopFollowing() {
+        parent?.observable?.removeListener(follow)
     }
 
     @Synchronized

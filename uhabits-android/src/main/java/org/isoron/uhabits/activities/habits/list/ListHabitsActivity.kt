@@ -136,9 +136,11 @@ class ListHabitsActivity : AppCompatActivity(), Preferences.Listener {
             }
         }
 
-        taskRunner.run {
+        // xrnloop: executed, not Kotlin's own "run", which copied the database on this thread
+        // each day before the list could show
+        taskRunner.execute {
             try {
-                AutoBackup(this@ListHabitsActivity).run()
+                AutoBackup(applicationContext).run()
                 appComponent.widgetUpdater.updateWidgets()
             } catch (e: Exception) {
                 Log.e("ListHabitActivity", "TaskRunner failed", e)
@@ -177,9 +179,10 @@ class ListHabitsActivity : AppCompatActivity(), Preferences.Listener {
             val habitId = intent.extras?.getLong("habit")
             val timestampMillis = intent.extras?.getLong("timestamp")
             if (habitId != null && timestampMillis != null) {
-                val habit = appComponent.habitList.getById(habitId)!!
+                // xrnloop: any app can open this screen, and a widget can outlive its habit
+                val habit = appComponent.habitList.getById(habitId)
                 val date = LocalDate.fromUnixTime(timestampMillis)
-                component.listHabitsBehavior.onEdit(habit, date, 0f, 0f)
+                if (habit != null) component.listHabitsBehavior.onEdit(habit, date, 0f, 0f)
             }
         }
         intent = null

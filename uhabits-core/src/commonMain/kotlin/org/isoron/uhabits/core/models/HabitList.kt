@@ -89,6 +89,12 @@ abstract class HabitList : Iterable<Habit> {
      * @return the list of matching habits
      */
     abstract fun getFiltered(matcher: HabitMatcher?): HabitList
+
+    /**
+     * xrnloop: a list from [getFiltered] follows the list it came from, and is kept by it, until
+     * this is called. For any other list it does nothing.
+     */
+    open fun stopFollowing() {}
     abstract var primaryOrder: Order
     abstract var secondaryOrder: Order
 

@@ -191,6 +191,7 @@ class HabitCardListCache(
 
     @Synchronized
     fun setFilter(matcher: HabitMatcher) {
+        filteredHabits.stopFollowing() // xrnloop: or each letter of a search left one behind
         filteredHabits = allHabits.getFiltered(matcher)
     }
 

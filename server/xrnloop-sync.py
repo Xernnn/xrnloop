@@ -1587,7 +1587,7 @@ def auto_round(store, rules, fetch, now, closes=True):
                 if isinstance(answers[asked], dict):
                     try:
                         met = test(answers[asked], *auto_window(day, start_hour), rule, now.astimezone())
-                    except (ValueError, TypeError, AttributeError) as e:
+                    except (ValueError, TypeError, AttributeError, LookupError) as e:
                         problems.append(f"{rule.get('from')}: {e}")
                 if met is None:
                     settled = settled and not over
@@ -1623,7 +1623,7 @@ def auto_round(store, rules, fetch, now, closes=True):
             if isinstance(answers[asked], dict):
                 try:
                     amount = amount_of(answers[asked], *auto_window(day, start_hour), rule, now.astimezone())
-                except (ValueError, TypeError, AttributeError) as e:
+                except (ValueError, TypeError, AttributeError, LookupError) as e:
                     problems.append(f"{rule.get('from')}: {e}")
             if amount is None:
                 continue

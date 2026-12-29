@@ -382,14 +382,30 @@ function syncWorked() {
   setOnline(true);
 }
 
+/** Waits while this page is hidden, and says whether it was: nobody sees what a poll would bring. */
+async function untilSeen() {
+  if (document.visibilityState !== "hidden") return false;
+  await new Promise((resolve) => {
+    document.addEventListener("visibilitychange", function shown() {
+      if (document.visibilityState === "hidden") return;
+      document.removeEventListener("visibilitychange", shown);
+      resolve();
+    });
+  });
+  return true;
+}
+
 async function live(gen) {
   let day = L.todayNum();
   let failures = 0;
   while (gen === state.generation) {
+    const back = await untilSeen();
+    if (gen !== state.generation) return;
     try {
       const epoch = state.epoch == null ? "" : `&epoch=${state.epoch}`;
-      // Not held open while sync is failing: the first good answer has to clear the trouble.
-      const wait = state.sync.failures ? 0 : 25;
+      // Not held open while sync is failing: the first good answer has to clear the trouble. Nor
+      // when the page is looked at again: a new day has to show, whether or not anything changed.
+      const wait = state.sync.failures || back ? 0 : 25;
       const page = await api(`api/changes?since=${state.seq}&wait=${wait}${epoch}`);
       if (gen !== state.generation) return;
       if (page.epoch !== state.epoch) { // restored from a backup: what's here is another history
@@ -753,6 +769,8 @@ function linkRows(doc) {
 async function watchLinks(gen) {
   let failures = 0;
   while (gen === state.generation) {
+    await untilSeen();
+    if (gen !== state.generation) return;
     const asked = Date.now();
     try {
       const headers = { "X-Xrn-Client": "web" };

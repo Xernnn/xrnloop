@@ -23,14 +23,16 @@ import java.io.BufferedInputStream
 import java.io.InputStream
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
 import kotlin.concurrent.thread
 
 /**
  * A made-up server for the sync's HTTP calls: one request per connection, answered by [answer]
- * from the path and the request's headers (lower-case names, and the address's query as "?"). The JDK's own HttpServer isn't on an
- * Android unit test's classpath.
+ * from the path and the request's headers (lower-case names, with the address's query as "?" and a
+ * push's JSON as "body"). The JDK's own HttpServer isn't on an Android unit test's classpath.
+ * [atOnce]: an answer that takes its time (a long-poll) doesn't keep the next request waiting.
  */
-class TinyHttp(private val answer: (path: String, headers: Map<String, String>) -> Pair<Int, ByteArray?>) {
+class TinyHttp(private val atOnce: Boolean = false, private val answer: (path: String, headers: Map<String, String>) -> Pair<Int, ByteArray?>) {
     private val socket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
     val port: Int get() = socket.localPort
 
@@ -38,26 +40,28 @@ class TinyHttp(private val answer: (path: String, headers: Map<String, String>) 
         thread(isDaemon = true, name = "tiny-http") {
             while (!socket.isClosed) {
                 val client = runCatching { socket.accept() }.getOrNull() ?: break
-                client.use {
-                    val input = BufferedInputStream(it.getInputStream())
-                    val target = line(input).split(" ").getOrElse(1) { "/" }
-                    val path = target.substringBefore('?')
-                    val headers = mutableMapOf("?" to target.substringAfter('?', ""))
-                    while (true) {
-                        val header = line(input)
-                        if (header.isEmpty()) break
-                        headers[header.substringBefore(':').trim().lowercase()] = header.substringAfter(':').trim()
-                    }
-                    headers["content-length"]?.toIntOrNull()?.let { n -> input.readNBytes(n) }
-                    val (status, body) = answer(path, headers)
-                    val bytes = body ?: ByteArray(0)
-                    val out = it.getOutputStream()
-                    out.write("HTTP/1.1 $status X\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
-                    out.write(bytes)
-                    out.flush()
-                }
+                if (atOnce) thread(isDaemon = true) { runCatching { serve(client) } } else serve(client)
             }
         }
+    }
+
+    private fun serve(client: Socket) = client.use {
+        val input = BufferedInputStream(it.getInputStream())
+        val target = line(input).split(" ").getOrElse(1) { "/" }
+        val path = target.substringBefore('?')
+        val headers = mutableMapOf("?" to target.substringAfter('?', ""))
+        while (true) {
+            val header = line(input)
+            if (header.isEmpty()) break
+            headers[header.substringBefore(':').trim().lowercase()] = header.substringAfter(':').trim()
+        }
+        headers["content-length"]?.toIntOrNull()?.let { n -> headers["body"] = String(input.readNBytes(n)) }
+        val (status, body) = answer(path, headers)
+        val bytes = body ?: ByteArray(0)
+        val out = it.getOutputStream()
+        out.write("HTTP/1.1 $status X\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
+        out.write(bytes)
+        out.flush()
     }
 
     fun stop() = socket.close()

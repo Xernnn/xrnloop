@@ -20,6 +20,9 @@
 package org.isoron.uhabits.core.models.sqlite
 
 import kotlinx.coroutines.test.runTest
+import org.isoron.platform.io.Database
+import org.isoron.platform.io.PreparedStatement
+import org.isoron.platform.io.StepResult
 import org.isoron.platform.time.LocalDate
 import org.isoron.uhabits.core.BaseUnitTest.Companion.buildMemoryDatabase
 import org.isoron.uhabits.core.database.EntryData
@@ -27,6 +30,7 @@ import org.isoron.uhabits.core.models.Entry
 import org.isoron.uhabits.core.models.Entry.Companion.UNKNOWN
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class SQLiteEntryListTest {
 
@@ -107,5 +111,32 @@ class SQLiteEntryListTest {
         val all2 = factory.entryRepository.findAllByHabitId(habitId)
         assertEquals(1, all2.size)
         assertEquals(90, all2[0].value)
+    }
+
+    /** xrnloop: the app can end at any point, so the day's old mark goes only as the new one comes. */
+    @Test
+    fun aDayThatCannotBeWrittenKeepsWhatItHeld() = runTest {
+        val database = buildMemoryDatabase()
+        var full = false
+        factory = SQLModelFactory(
+            object : Database by database {
+                override fun prepareStatement(sql: String): PreparedStatement {
+                    val inner = database.prepareStatement(sql)
+                    return object : PreparedStatement by inner {
+                        override fun step(): StepResult {
+                            check(!full || !sql.startsWith("INSERT INTO Repetitions")) { "the disk is full" }
+                            return inner.step()
+                        }
+                    }
+                }
+            }
+        )
+        val habit = factory.buildHabit()
+        factory.buildHabitList().add(habit)
+        habit.originalEntries.add(Entry(today, 150))
+        full = true
+        assertFailsWith<IllegalStateException> { habit.originalEntries.add(Entry(today, 90)) }
+        assertEquals(listOf(150), factory.entryRepository.findAllByHabitId(habit.id!!).map { it.value })
+        assertEquals(150, habit.originalEntries.get(today).value)
     }
 }

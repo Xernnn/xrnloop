@@ -112,7 +112,8 @@ class EditHabitActivity : AppCompatActivity() {
         if (intent.hasExtra("habitId")) {
             binding.toolbar.title = getString(R.string.edit_habit)
             habitId = intent.getLongExtra("habitId", -1)
-            val habit = component.habitList.getById(habitId)!!
+            // xrnloop: any app can open this screen, so the habit may be none of ours
+            val habit = component.habitList.getById(habitId) ?: return finish()
             habitType = habit.type
             color = habit.color
             freqNum = habit.frequency.numerator
@@ -129,7 +130,8 @@ class EditHabitActivity : AppCompatActivity() {
             binding.targetInput.setText(habit.targetValue.toString())
             binding.stepInput.setText(showStep(habit.step))
         } else {
-            habitType = HabitType.fromInt(intent.getIntExtra("habitType", HabitType.YES_NO.value))
+            val type = intent.getIntExtra("habitType", HabitType.YES_NO.value)
+            habitType = HabitType.entries.find { it.value == type } ?: return finish()
             binding.stepInput.setText(showStep(1.0))
         }
 
@@ -309,7 +311,8 @@ class EditHabitActivity : AppCompatActivity() {
     private fun save() {
         val component = (application as HabitsApplication).component
         // xrnloop: the habit as stored now, so its notes (no box since 2026-11-15) go along (HabitForm).
-        val stored = if (habitId >= 0) component.habitList.getById(habitId)!! else null
+        // A sync may have deleted it meanwhile, and there is nothing left to save to.
+        val stored = if (habitId >= 0) component.habitList.getById(habitId) ?: return finish() else null
         val numerical = habitType == HabitType.NUMERICAL
         val habit = HabitForm(
             type = habitType,

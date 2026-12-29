@@ -28,7 +28,6 @@ import org.isoron.uhabits.HabitsDatabaseOpener
 import org.isoron.uhabits.core.DATABASE_FILENAME
 import org.isoron.uhabits.core.DATABASE_VERSION
 import java.io.File
-import java.io.FileInputStream
 import java.io.IOException
 import java.text.SimpleDateFormat
 
@@ -64,9 +63,9 @@ object DatabaseUtils {
         val date = dateFormat.format(System.currentTimeMillis())
         val filename = "${dir.absolutePath}/Loop Habits Backup $date.db"
         Log.i("DatabaseUtils", "Writing: $filename")
-        val db = getDatabaseFile(context)
+        val db = databaseNow(context)
         val dbCopy = File(filename)
-        db.copyTo(dbCopy)
+        dbCopy.writeBytes(db)
         return dbCopy.absolutePath
     }
 
@@ -78,13 +77,24 @@ object DatabaseUtils {
         val file = dir.createFile("application/octet-stream", "Loop Habits Backup $date.db")
             ?: throw IOException("Unable to create backup file")
         Log.i("DatabaseUtils", "Writing: ${file.uri}")
-        val db = getDatabaseFile(context)
-        FileInputStream(db).use { input ->
-            context.contentResolver.openOutputStream(file.uri)?.use { output ->
-                input.copyTo(output)
-            }
-        }
+        val db = databaseNow(context)
+        context.contentResolver.openOutputStream(file.uri)?.use { it.write(db) }
         return file.uri.toString()
+    }
+
+    /**
+     * xrnloop: the file as it is between two writes, for a copy. The database has one connection,
+     * which a transaction holds, so a tick or a sync waits for the reading (not for a slow folder
+     * to take the copy) instead of changing pages halfway through it.
+     */
+    private fun databaseNow(context: Context): ByteArray {
+        val db = openDatabase()
+        db.beginTransaction()
+        try {
+            return getDatabaseFile(context).readBytes()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun openDatabase(): SQLiteDatabase {
