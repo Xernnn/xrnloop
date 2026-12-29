@@ -79,7 +79,8 @@ class ShowHabitActivity : AppCompatActivity(), CommandRunner.Listener {
 
         val appComponent = (applicationContext as HabitsApplication).component
         val habitList = appComponent.habitList
-        habit = habitList.getById(ContentUris.parseId(intent.data!!))!!
+        // xrnloop: a widget or a notice can outlive its habit
+        habit = intent.data?.let { habitList.getById(ContentUris.parseId(it)) } ?: return finish()
         preferences = appComponent.preferences
         commandRunner = appComponent.commandRunner
         widgetUpdater = appComponent.widgetUpdater

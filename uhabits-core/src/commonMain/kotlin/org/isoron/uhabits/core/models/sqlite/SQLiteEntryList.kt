@@ -56,15 +56,15 @@ class SQLiteEntryList(val repository: EntryRepository) : EntryList() {
         loadRecords()
         val habitId = habitId ?: throw IllegalStateException("habitId must be set")
 
-        repository.deleteByHabitIdAndTimestamp(habitId, entry.date.unixTime)
-
         val data = EntryData(
             habitId = habitId,
             timestamp = entry.date.unixTime,
             value = entry.value,
             notes = entry.notes
         )
-        repository.insert(data)
+        // xrnloop: in one transaction. Between a delete and an insert of their own the day was
+        // gone from the disk, and an app ended there had lost it.
+        repository.replaceAll(listOf(data))
 
         super.add(entry)
     }

@@ -45,13 +45,12 @@ class ReminderReceiver : BroadcastReceiver() {
         val habits = appComponent.habitList
         val reminderController = appComponent.reminderController
         Log.i(TAG, String.format("Received intent: %s", intent.toString()))
-        var habit: Habit? = null
         val todayMillis = getToday().unixTime
-        val data = intent.data
-        if (data != null) habit = habits.getById(ContentUris.parseId(data))
         val timestamp = intent.getLongExtra("timestamp", todayMillis)
         val reminderTime = intent.getLongExtra("reminderTime", todayMillis)
         try {
+            // xrnloop: in the try, as an address without a number in it throws
+            val habit: Habit? = intent.data?.let { habits.getById(ContentUris.parseId(it)) }
             when (intent.action) {
                 ACTION_SHOW_REMINDER -> {
                     if (habit == null) return

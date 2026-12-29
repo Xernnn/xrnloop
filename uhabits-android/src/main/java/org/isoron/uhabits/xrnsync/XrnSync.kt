@@ -200,9 +200,12 @@ class XrnSync(
             pollFailures = 0
             pollHoldUntil = 0
             val news = page.getJSONArray("habits").length() > 0 || page.getJSONArray("entries").length() > 0
-            if (!news) feedSeq = maxOf(feedSeq, page.getLong("seq"))
+            val seq = page.getLong("seq")
+            if (!news) feedSeq = maxOf(feedSeq, seq)
+            // A tick sent from here answers the poll as well, and the round that sent it has read
+            // the feed to there by the time this one's turn comes: there is nothing left to bring.
             // A sync that failed brought nothing in, and the next poll would answer at once.
-            news && syncBlocking(WATCH_SYNC_MS)
+            news && syncBlocking(WATCH_SYNC_MS) { feedSeq >= seq }
         } catch (e: Exception) {
             Log.w(TAG, "waiting for changes failed", e)
             pollFailures++
@@ -262,10 +265,17 @@ class XrnSync(
         pending = executor.schedule({ runSync() }, delayMs, TimeUnit.MILLISECONDS)
     }
 
-    /** Syncs now and waits up to [timeoutMs]; true if it finished and worked. Off the main thread. */
-    fun syncBlocking(timeoutMs: Long): Boolean {
+    /** Sends what was changed here, as [syncBlocking] does; true at once if nothing is left to send. */
+    fun sendBlocking(timeoutMs: Long): Boolean =
+        syncBlocking(timeoutMs) { edits.changes().isEmpty() && edits.deletedHere().isEmpty() }
+
+    /**
+     * Syncs now and waits up to [timeoutMs]; true if it finished and worked, or if there was no
+     * need when its turn came ([done], asked once the round before it is over). Off the main thread.
+     */
+    fun syncBlocking(timeoutMs: Long, done: () -> Boolean = { false }): Boolean {
         if (!settings.isConfigured) return false
-        val future = executor.submit<Boolean> { runSync() }
+        val future = executor.submit<Boolean> { done() || runSync() }
         return try {
             future.get(timeoutMs, TimeUnit.MILLISECONDS)
         } catch (e: Exception) {
@@ -346,6 +356,9 @@ class XrnSync(
 
         /** Reminders that no longer have anything to ask: answered or deleted elsewhere. */
         val settled = mutableSetOf<Habit>()
+
+        /** Forgets what the push sent, once the pull after it has saved the snapshot for both. */
+        var sent: (() -> Unit)? = null
     }
 
     private fun sync(): String {
@@ -465,10 +478,19 @@ class XrnSync(
             for (e in chunk) if (e.key !in lostEntries) snap.entries[e.key] = Stamped(e.data, e.mtime)
             // What we lost to a newer write elsewhere comes back as the winner: take it.
             applyRemote(rejected.getJSONArray("habits"), rejected.getJSONArray("entries"), round)
-            snap.save(snapshotFile)
-            // Taken, or beaten by what is now here: either way it's settled.
+            // Taken, or beaten by what is now here: either way it's settled, once it is saved. The
+            // last of it is saved with what the pull brings: the file holds years of days, and a
+            // tick wrote it twice. A round that ends before that sends it again, with the same
+            // stamps, which the server takes without a new version.
             val sent = sentHabits.map { it.uuid } + chunk.map { it.key }
-            edits.settle(sent.mapNotNull { key -> noted[key]?.let { key to it } }.toMap(), sentHabits.filter { it.deleted }.map { it.uuid })
+            val stamps = sent.mapNotNull { key -> noted[key]?.let { key to it } }.toMap()
+            val settle = { edits.settle(stamps, sentHabits.filter { it.deleted }.map { it.uuid }) }
+            if (i < chunks.lastIndex) {
+                snap.save(snapshotFile)
+                settle()
+            } else {
+                round.sent = settle
+            }
         }
         resent(snap)
         return habits.size + entries.size
@@ -503,6 +525,8 @@ class XrnSync(
         applyRemote(JSONArray(), JSONArray(early), round)
         round.early.clear() // still no habit: it's gone, and its entries with it
         snap.save(snapshotFile)
+        round.sent?.invoke()
+        round.sent = null
         return true
     }
 
