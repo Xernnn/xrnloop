@@ -445,7 +445,7 @@ class AutoTest(unittest.TestCase):
         nothing = {"/api/v1/health/weight": {"weighings": []}, **self.cards(day="2026-11-15", dueLeft=2)}
         self.round(rules, nothing)
         morning = datetime.datetime(2026, 11, 15, 9, 0)
-        srv.auto_round(self.store, self.CARDS, lambda path: nothing[path.split("?")[0]], morning, closes=False)
+        srv.auto_round(self.store, self.CARDS, lambda path: nothing[path.split("?")[0]], morning, soon=True)
         self.round(rules, nothing, now=morning)
         self.assertEqual(NO, self.value("scale", "2026-11-14"), "still settled by the first full round of the new day")
 
@@ -486,6 +486,50 @@ class AutoTest(unittest.TestCase):
         wrote, _ = self.round(rules, days)
         self.assertEqual(["cards 2026-11-14 12000"], wrote)
         self.assertEqual(12_000, self.value("cards-n", "2026-11-14"))
+
+    def test_cards_are_asked_for_every_15_seconds_only_until_the_days_target(self):
+        # A number is never "ticked", so it was asked for every 15 seconds all day and night: 5,760 times.
+        self.store.apply({"habits": [{"uuid": "study", "mtime": 1, "data": {
+            "name": "Study", "type": 1, "targetValue": 140.0, "freqNum": 1, "freqDen": 7}}]})  # 20 a day
+        rules = [{"habit": "study", "from": "cards"}]
+        answered = 0
+
+        def fetch(path):
+            self.asked.append(path)
+            return {"/api/v1/cards/days": {"cards": 100, "days": [{"day": "2026-11-14", "answered": answered}]}}[path.split("?")[0]]
+
+        def rounds(first, last):
+            """How often the hub is asked between two moments, looking as auto_loop does: a full round every two minutes and seven between."""
+            self.asked.clear()
+            for i in range(int((last - first).total_seconds()) // srv.AUTO_SOON_S):
+                now = first + datetime.timedelta(seconds=i * srv.AUTO_SOON_S)
+                srv.auto_round(self.store, rules, fetch, now, soon=i % (srv.AUTO_EVERY_S // srv.AUTO_SOON_S) != 0)
+            return len(self.asked)
+
+        def at(hour, day=14):
+            return datetime.datetime(2026, 11, day, hour, 0)
+
+        self.assertEqual(4 * 60, rounds(at(3), at(4)), "nothing answered yet: every 15 seconds")
+        answered = 19
+        self.assertEqual(4 * 60, rounds(at(4), at(5)), "one short of the day's share")
+        answered = 20
+        self.assertEqual(30, rounds(at(5), at(6)), "met at the first look, a full one, then every two minutes")
+        answered = 45
+        srv.auto_round(self.store, rules, fetch, at(6), soon=True)
+        self.assertEqual(20_000, self.value("study", "2026-11-14"), "more than the target waits for the full round")
+        srv.auto_round(self.store, rules, fetch, at(6))
+        self.assertEqual(45_000, self.value("study", "2026-11-14"))
+        self.assertEqual(21 * 30, rounds(at(6), at(3, 15)), "to the day's end")
+        answered = 0
+        self.asked.clear()
+        srv.auto_round(self.store, rules, fetch, at(4, 15), soon=True)
+        self.assertEqual(1, len(self.asked), "a new day starts from nothing")
+
+    def test_what_meets_a_days_target_is_what_the_apps_count_as_met(self):
+        for target, days, kind, value, met in ((20, 1, 0, 19_999, False), (20, 1, 0, 20_000, True), (70, 7, 0, 10_000, True),
+                                               (70, 7, 0, 9_000, False), (0, 1, 0, 0, True), (2, 1, 1, 2_000, True), (2, 1, 1, 2_500, False)):
+            habit = {"targetValue": float(target), "freqDen": days, "targetType": kind}
+            self.assertEqual(met, srv.auto_met(habit, value), (habit, value))
 
     def test_a_practice_round_counts_as_the_cards_the_rule_says(self):
         self.store.apply({"habits": [{"uuid": "study", "mtime": 1, "data": {"name": "Study", "type": 1}}]})
