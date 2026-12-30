@@ -75,7 +75,7 @@ The same pages at phone width in the dark theme.
   you can choose.
 - **Updates from the same server.** Settings → Update finds a newer build on the sync server
   (`scripts/release.py` puts it there), checks its size, hash, package, build and signer, and
-  installs it on a tap.
+  installs it on a tap. On mobile data it says how big the build is and downloads it on a tap.
 - **A web app.** The server serves the phone's list and habit page for a browser: the same rows,
   glyphs, colours, locks and day gestures, with as many days as the window holds. Habits can be
   added, edited, archived and deleted there; reminders and the order of the list stay the phone's.

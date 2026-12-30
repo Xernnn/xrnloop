@@ -28,6 +28,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.content.pm.Signature
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -38,6 +39,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
+import java.util.Locale
 
 /** What the server's `/update/app.json` says (scripts/release.py): the newest build and its APK beside it. */
 data class Release(val versionCode: Long, val versionName: String, val apk: String, val size: Long, val sha256: String)
@@ -47,6 +49,10 @@ sealed class UpdateState {
     object Unknown : UpdateState()
     object Checking : UpdateState()
     object UpToDate : UpdateState()
+
+    /** A newer build is there, not fetched yet: this network is paid for by the megabyte. */
+    data class Waiting(val versionName: String, val size: Long) : UpdateState()
+    data class Downloading(val versionName: String) : UpdateState()
     data class Ready(val versionName: String) : UpdateState()
     data class Installing(val versionName: String) : UpdateState()
 
@@ -85,10 +91,19 @@ fun updateRow(state: UpdateState, installed: String): Pair<String, Boolean> = wh
     UpdateState.Unknown -> installed to true
     UpdateState.Checking -> "Checking…" to false
     UpdateState.UpToDate -> "$installed · Up to date" to true
+    is UpdateState.Waiting -> "Download ${state.versionName} · ${megabytes(state.size)}" to true
+    is UpdateState.Downloading -> "Downloading ${state.versionName}…" to false
     is UpdateState.Ready -> "Install ${state.versionName}" to true
     is UpdateState.Installing -> "Installing ${state.versionName}…" to false
     is UpdateState.Failed -> state.label to true
 }
+
+/** "8.4 MB", as Android's own app pages count them. */
+private fun megabytes(bytes: Long): String = String.format(Locale.ROOT, "%.1f MB", bytes / 1e6)
+
+/** Whether what is fetched now is paid for by the megabyte (mobile data, a phone's hotspot). */
+private fun onMeteredNetwork(context: Context): Boolean =
+    context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered != false
 
 private fun sha256(file: File): String {
     val digest = MessageDigest.getInstance("SHA-256")
@@ -106,13 +121,18 @@ private fun sha256(file: File): String {
 /**
  * New versions of the app from the sync server (`GET /update/app.json` and the APK it names, with
  * the sync login, published by scripts/release.py), so a release needs no adb install. Each download
- * is checked (size, SHA-256, package, build, and the signer, the xrn release key this app carries)
+ * is checked (size, SHA-256, package, build, and the signer, the xrn release key this app carries),
+ * made by itself only on a network that isn't metered, elsewhere on a tap ([UpdateState.Waiting]),
  * and installed only on a tap in Settings: Android may ask a question there, and HyperOS turns
  * Autostart off after any install, which the Autostart row then shows. Copied from xrnimg's
  * `Updates.kt`, on threads instead of coroutines, which this app's settings screen doesn't use.
  * [check] and [install] block; call them off the main thread.
  */
-class XrnUpdates(context: Context, private val apiOf: () -> XrnSyncApi?) {
+class XrnUpdates(
+    context: Context,
+    private val metered: () -> Boolean = { onMeteredNetwork(context) },
+    private val apiOf: () -> XrnSyncApi?
+) {
     private val context = context.applicationContext
     private val dir = File(this.context.cacheDir, "update")
     private val main = Handler(Looper.getMainLooper())
@@ -142,14 +162,20 @@ class XrnUpdates(context: Context, private val apiOf: () -> XrnSyncApi?) {
     /** Whether a tap means install (or ask leave to): a build is ready, or was refused only for the permission. */
     val wantsInstall: Boolean get() = state is UpdateState.Ready || state == UpdateState.Failed(ALLOW_INSTALLS)
 
-    /** Looks for a newer build and gets it ready (downloaded and checked). */
+    /** Whether opening Settings looks by itself: once a process, and again once a build that waited can be fetched. */
+    val wantsLook: Boolean get() = state == UpdateState.Unknown || state is UpdateState.Waiting && !metered()
+
+    /**
+     * Looks for a newer build and gets it ready (downloaded and checked). On a metered network it is
+     * only named, unless it was asked for with a tap ([asked]) or is here already.
+     */
     @Synchronized
-    fun check() {
+    fun check(asked: Boolean = false) {
         state = UpdateState.Checking
-        state = fetch()
+        state = fetch(asked)
     }
 
-    private fun fetch(): UpdateState {
+    private fun fetch(asked: Boolean): UpdateState {
         val api = apiOf() ?: return UpdateState.Failed("Sign in")
         val release = try {
             val text = api.text("/update/app.json") ?: return UpdateState.UpToDate // none published yet
@@ -169,6 +195,10 @@ class XrnUpdates(context: Context, private val apiOf: () -> XrnSyncApi?) {
         }
         val file = File(dir, release.apk)
         if (!whole(file, release)) {
+            when {
+                asked -> state = UpdateState.Downloading(release.versionName)
+                metered() -> return UpdateState.Waiting(release.versionName, release.size)
+            }
             dir.deleteRecursively()
             dir.mkdirs()
             val part = File(dir, "${release.apk}.part")
@@ -203,7 +233,7 @@ class XrnUpdates(context: Context, private val apiOf: () -> XrnSyncApi?) {
     @Synchronized
     fun install() {
         val (release, file) = ready?.takeIf { whole(it.second, it.first) } ?: run {
-            state = fetch()
+            state = fetch(asked = true)
             ready ?: return
         }
         if (!canInstall()) {

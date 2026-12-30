@@ -20,6 +20,7 @@
 package org.isoron.uhabits.xrnsync
 
 import android.app.Application
+import android.net.ConnectivityManager
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,6 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.security.MessageDigest
@@ -73,7 +75,7 @@ class XrnUpdatesTest {
     @After
     fun stop() = http.stop()
 
-    private fun updater() = XrnUpdates(RuntimeEnvironment.getApplication()) {
+    private fun updater(metered: () -> Boolean = { false }) = XrnUpdates(RuntimeEnvironment.getApplication(), metered) {
         XrnSyncApi("http://127.0.0.1:${http.port}/xrnloop", "Basic YWxleDpzZWNyZXQ=")
     }
 
@@ -108,6 +110,8 @@ class XrnUpdatesTest {
         assertEquals("2.4.3" to true, updateRow(UpdateState.Unknown, "2.4.3"))
         assertEquals("Checking…" to false, updateRow(UpdateState.Checking, "2.4.3"))
         assertEquals("2.4.3 · Up to date" to true, updateRow(UpdateState.UpToDate, "2.4.3"))
+        assertEquals("Download 2.4.5 · 8.4 MB" to true, updateRow(UpdateState.Waiting("2.4.5", 8_412_345), "2.4.3"))
+        assertEquals("Downloading 2.4.5…" to false, updateRow(UpdateState.Downloading("2.4.5"), "2.4.3"))
         assertEquals("Install 2.4.5" to true, updateRow(UpdateState.Ready("2.4.5"), "2.4.3"))
         assertEquals("Installing 2.4.5…" to false, updateRow(UpdateState.Installing("2.4.5"), "2.4.3"))
         assertEquals("Wrong signer" to true, updateRow(UpdateState.Failed("Wrong signer"), "2.4.3"))
@@ -135,6 +139,60 @@ class XrnUpdatesTest {
         val kept = File(RuntimeEnvironment.getApplication().cacheDir, "update/xrnloop-$newer.apk")
         assertFalse("a refused download isn't kept", kept.exists())
         assertEquals("every request carries the sync login", setOf("Basic YWxleDpzZWNyZXQ="), heard.toSet())
+    }
+
+    @Test
+    fun onMobileDataABuildIsNamedAndFetchedOnlyOnATap() {
+        // Opening Settings fetched it on any network.
+        var metered = true
+        val updates = updater { metered }
+        val file = "/xrnloop/update/xrnloop-$newer.apk"
+        appJson = release(newer)
+        assertTrue("Settings looks when it opens", updates.wantsLook)
+        updates.check()
+        assertEquals(UpdateState.Waiting("9.$newer", apk.size.toLong()), updates.state)
+        assertFalse(file in asked)
+        assertFalse("nor again each time Settings opens there", updates.wantsLook)
+        assertFalse("a tap downloads, it doesn't install", updates.wantsInstall)
+
+        updates.check(asked = true)
+        assertTrue("the tap fetches it", file in asked)
+        assertEquals("and it is checked as any other", UpdateState.Failed("Not an app"), updates.state)
+
+        // On Wi-Fi by itself, as before, also where it was only named until then.
+        updates.check()
+        asked.clear()
+        metered = false
+        assertTrue(updates.wantsLook)
+        updates.check()
+        assertTrue(file in asked)
+    }
+
+    @Test
+    fun aBuildFetchedBeforeIsOfferedOnMobileDataToo() {
+        appJson = release(newer)
+        File(RuntimeEnvironment.getApplication().cacheDir, "update").mkdirs()
+        File(RuntimeEnvironment.getApplication().cacheDir, "update/xrnloop-$newer.apk").writeBytes(apk)
+        val updates = updater { true }
+        updates.check()
+        assertEquals("looked at, not left waiting", UpdateState.Failed("Not an app"), updates.state)
+        assertEquals("nothing but app.json is asked for", listOf("/xrnloop/update/app.json"), asked)
+    }
+
+    @Test
+    @Suppress("DEPRECATION") // how Robolectric is told which network is in use
+    fun theNetworkInUseSaysWhetherItIsMetered() {
+        val app = RuntimeEnvironment.getApplication()
+        val manager = app.getSystemService(ConnectivityManager::class.java)
+        val networks = shadowOf(manager)
+        appJson = release(newer)
+        val updates = XrnUpdates(app) { XrnSyncApi("http://127.0.0.1:${http.port}/xrnloop", "Basic YWxleDpzZWNyZXQ=") }
+        networks.setActiveNetworkInfo(manager.getNetworkInfo(ConnectivityManager.TYPE_MOBILE))
+        updates.check()
+        assertEquals(UpdateState.Waiting("9.$newer", apk.size.toLong()), updates.state)
+        networks.setActiveNetworkInfo(manager.getNetworkInfo(ConnectivityManager.TYPE_WIFI))
+        updates.check()
+        assertEquals(UpdateState.Failed("Not an app"), updates.state)
     }
 
     @Test
