@@ -44,8 +44,8 @@
 
     <application
         android:name=".HabitsApplication"
-        android:allowBackup="true"
-        android:backupAgent=".HabitsBackupAgent"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/xrnloop_app_name"
         android:localeConfig="@xml/locales_config"
@@ -59,10 +59,6 @@
                 android:name="android.support.PARENT_ACTIVITY"
                 android:value="org.isoron.uhabits.activities.habits.list.ListHabitsActivity" />
         </activity>
-
-        <meta-data
-            android:name="com.google.android.backup.api_key"
-            android:value="AEdPqrEAAAAI6aeWncbnMNo8E5GWeZ44dlc5cQ7tCROwFhOtiw" />
 
         <activity
             android:name=".activities.habits.list.ListHabitsActivity"

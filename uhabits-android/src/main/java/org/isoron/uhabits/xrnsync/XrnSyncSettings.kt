@@ -25,8 +25,7 @@ import androidx.preference.PreferenceDataStore
 
 /**
  * Where xrnloop-sync lives and how to log in, plus how the last attempt went. Kept in its own
- * preferences file rather than Loop's, which [org.isoron.uhabits.HabitsBackupAgent] copies to
- * the cloud backup: the password must stay on the phone.
+ * preferences file rather than Loop's; neither leaves the phone (`res/xml/data_extraction_rules.xml`).
  */
 class XrnSyncSettings(context: Context) {
     private val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)

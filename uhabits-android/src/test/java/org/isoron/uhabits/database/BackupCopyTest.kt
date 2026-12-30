@@ -21,12 +21,19 @@ package org.isoron.uhabits.database
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.os.Looper
+import kotlinx.coroutines.runBlocking
+import org.isoron.platform.io.JavaUserFile
+import org.isoron.platform.time.LocalDate
 import org.isoron.uhabits.AndroidDirFinder
 import org.isoron.uhabits.HabitsApplication
 import org.isoron.uhabits.activities.habits.list.ListHabitsActivity
+import org.isoron.uhabits.core.commands.CreateHabitCommand
+import org.isoron.uhabits.core.commands.CreateRepetitionCommand
+import org.isoron.uhabits.core.models.Entry
 import org.isoron.uhabits.utils.DatabaseUtils
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -96,5 +103,28 @@ class BackupCopyTest {
             read.rawQuery("SELECT name FROM Habits", null).use { c -> generateSequence { if (c.moveToNext()) c.getString(0) else null }.toList() }
         }
         assertEquals(listOf("Walk"), names)
+    }
+
+    /** With Android's own backup off, this copy is what a phone without a server has to go back to. */
+    @Test
+    fun importingTheDailyCopyBringsTheHabitsBack() = runBlocking {
+        val component = app.component
+        val day = LocalDate(2026, 12, 20)
+        val walk = component.modelFactory.buildHabit().apply {
+            name = "Walk"
+            uuid = "walk"
+        }
+        CreateHabitCommand(component.modelFactory, component.habitList, walk).run()
+        CreateRepetitionCommand(component.habitList, component.habitList.getByUUID("walk")!!, day, Entry.YES_MANUAL, "in the rain").run()
+        AutoBackup(app).run()
+        val copy = JavaUserFile(copies().single().toPath())
+
+        component.habitList.removeAll()
+        assertNull(component.habitList.getByUUID("walk"))
+        assertTrue(component.genericImporter.canHandle(copy))
+        component.genericImporter.importHabitsFromFile(copy)
+        val back = component.habitList.getByUUID("walk")!!
+        assertEquals("Walk", back.name)
+        assertEquals(Entry(day, Entry.YES_MANUAL, "in the rain"), back.originalEntries.get(day))
     }
 }
