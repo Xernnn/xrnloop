@@ -174,6 +174,7 @@ SERVICE = "xrnloop"  # what device-tokens.json calls this server
 YES_NO = 0
 NUMERICAL = 1  # an amount habit; its entry's value is the amount ×1000
 AT_LEAST = 0
+AT_MOST = 1
 UNKNOWN, NO, YES_AUTO, YES_MANUAL, SKIP = -1, 0, 1, 2, 3  # an entry's value, as Loop has them
 
 # The phone app's releases (scripts/release.py puts them in <data>/update): a plain file name, no path.
@@ -187,7 +188,7 @@ HISTORY_PAGE_MAX = 500  # up to this
 DAY_MS = 86400 * 1000
 
 AUTO_EVERY_S = 120  # how often the habits that tick themselves are looked at
-AUTO_SOON_S = 15  # and those of AUTO_SOON, until they are ticked
+AUTO_SOON_S = 15  # and those of AUTO_SOON, until they are ticked, or their amount meets the day's target
 AUTO_SOON = ("cards",)  # finished on purpose, with someone waiting for what the tick opens; cheap to ask
 AUTO_TIMEOUT_S = 20
 
@@ -1507,7 +1508,14 @@ def auto_habit(habits, wanted, kind=YES_NO):
     return named[0] if named else None
 
 
-def auto_round(store, rules, fetch, now, closes=True):
+def auto_met(habit, value):
+    """Whether an amount, as stored (×1000), meets the number habit's target for one day, as the phone and
+    the web app have it: a target of 70 a week is 10 a day."""
+    target = habit.get("targetValue", 0) / habit.get("freqDen", 1) * 1000
+    return value <= target if habit.get("targetType", AT_LEAST) == AT_MOST else value >= target
+
+
+def auto_round(store, rules, fetch, now, soon=False):
     """One look at every rule: ticks today where it already shows what its habit stands for, and
     fills number habits (steps, cards) with today's amount.
 
@@ -1533,7 +1541,9 @@ def auto_round(store, rules, fetch, now, closes=True):
     this wasn't running (but for the latest), are not closed. A closing the hub couldn't answer
     is tried again on the next round. Number habits are never closed this way.
 
-    A round of only some of the rules must not close a day for the others: it says closes=False.
+    A round between the full ones ([soon]) is of only some of the rules: it must not close a day for
+    the others. Nor does it ask for a number habit whose amount already meets the day's target:
+    what waited for it is open, and the next full round is soon enough for the rest of the day.
 
     A source is asked once per day looked at, and only when a rule still has that day to settle.
     A write names the version it read (baseSeq), so a change that came in between wins. Returns
@@ -1542,7 +1552,7 @@ def auto_round(store, rules, fetch, now, closes=True):
     today = (now - timedelta(hours=start_hour)).date()
     ended = today - timedelta(days=1)
     closed = store.auto_closed()
-    closing = closes and closed is not None and closed < ended.toordinal()
+    closing = not soon and closed is not None and closed < ended.toordinal()
     habits = store.habits()
     answers, wrote, problems, settled = {}, [], [], True
 
@@ -1618,6 +1628,8 @@ def auto_round(store, rules, fetch, now, closes=True):
             # Another rule's auto mark: leave it; only this from may raise its own.
             if stored and stored.get("auto") not in (None, "", rule["from"]):
                 continue
+            if soon and stored and auto_met(habits[num_uuid], stored["value"]):
+                continue
             asked = hub(path, ranged, day)
             amount = None
             if isinstance(answers[asked], dict):
@@ -1635,7 +1647,7 @@ def auto_round(store, rules, fetch, now, closes=True):
             continue
 
         problems.append(f"no {'source' if AUTO_SOURCES.get(rule.get('from')) is None and AUTO_AMOUNTS.get(rule.get('from')) is None else 'habit'} for rule {rules.index(rule) + 1}")
-    if closes and (closed is None or (closing and settled)):
+    if not soon and (closed is None or (closing and settled)):
         store.set_auto_closed(ended.toordinal())
     return wrote, problems
 
@@ -1704,7 +1716,7 @@ def auto_soon(path):
         rules = [r for r in config["rules"] if r.get("from") in AUTO_SOON] if config else []
         if not rules or not os.path.exists(os.path.join(args.data, "users", config["user"], "loop.sqlite")):
             return
-        for line in auto_round(store_for(config["user"]), rules, auto_fetch(config), datetime.now(), closes=False)[0]:
+        for line in auto_round(store_for(config["user"]), rules, auto_fetch(config), datetime.now(), soon=True)[0]:
             sys.stderr.write(f"auto: {line}\n")
     except Exception:  # nothing here may end the thread
         pass

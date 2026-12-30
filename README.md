@@ -69,10 +69,13 @@ The same pages at phone width in the dark theme.
   "Sync with home server" takes the address, user and password, or a device login of the phone's
   own (`xrndev_…`, sent in place of the password), and has Sync now, and shows whether Autostart
   (HyperOS) and the battery setting let sync run in the background. The logins are kept in their
-  own preferences file, outside Android's cloud backup.
+  own preferences file.
+- **No copy at Google.** Android's own backup is off, to the cloud and to a new phone alike. The
+  server has every habit and day, and the app still copies its database once a day, to a folder
+  you can choose.
 - **Updates from the same server.** Settings → Update finds a newer build on the sync server
   (`scripts/release.py` puts it there), checks its size, hash, package, build and signer, and
-  installs it on a tap.
+  installs it on a tap. On mobile data it says how big the build is and downloads it on a tap.
 - **A web app.** The server serves the phone's list and habit page for a browser: the same rows,
   glyphs, colours, locks and day gestures, with as many days as the window holds. Habits can be
   added, edited, archived and deleted there; reminders and the order of the list stay the phone's.

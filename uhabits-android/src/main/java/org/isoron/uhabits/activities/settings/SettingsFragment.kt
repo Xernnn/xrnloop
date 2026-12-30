@@ -18,7 +18,6 @@
  */
 package org.isoron.uhabits.activities.settings
 
-import android.app.backup.BackupManager
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
@@ -191,8 +190,6 @@ class SettingsFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeLis
             Log.d("SettingsFragment", "updating widgets")
             widgetUpdater!!.updateWidgets()
         }
-        // Naming another package here needs the BACKUP permission, so use our own app id.
-        BackupManager.dataChanged(requireContext().packageName)
         updateWeekdayPreference()
     }
 

@@ -112,7 +112,8 @@ object XrnSyncPreferences {
 
     /**
      * Settings → Update (XrnUpdates): the installed version, or the newer one ready to install on a
-     * tap. Looked for once a process when Settings opens, and again on a tap.
+     * tap, or on mobile data to download on one. Looked for once a process when Settings opens, and
+     * again on a tap.
      */
     private fun attachUpdate(fragment: PreferenceFragmentCompat, sync: XrnSync) {
         val pref = fragment.findPreference(KEY_UPDATE) ?: return
@@ -127,11 +128,11 @@ object XrnSyncPreferences {
             when {
                 updates.wantsInstall && !updates.canInstall() -> it.context.startActivity(updates.installPermission())
                 state is UpdateState.Ready || updates.wantsInstall -> thread(name = "xrnloop-install") { updates.install() }
-                updateRow(state, updates.installedName).second -> thread(name = "xrnloop-update") { updates.check() }
+                updateRow(state, updates.installedName).second -> thread(name = "xrnloop-update") { updates.check(asked = state is UpdateState.Waiting) }
             }
             true
         }
-        if (updates.state == UpdateState.Unknown && sync.settings.isConfigured) thread(name = "xrnloop-update") { updates.check() }
+        if (updates.wantsLook && sync.settings.isConfigured) thread(name = "xrnloop-update") { updates.check() }
         show()
     }
 
