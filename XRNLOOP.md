@@ -241,7 +241,8 @@ against the real server):
 - A push of a new order only is stamped just past the record's own `mtime`, so reordering on the
   phone can't undo a rename made on the web.
 - Recompute, resort and the announcement run even if the round failed partway, and a remote
-  change to today's entry, or a deletion, clears that habit's notification.
+  change to today's entry, or a deletion, clears that habit's notification. An amount a rule
+  raised (`auto`) clears it only once the day's target is met.
 
 Remote positions are ignored: Loop keeps positions dense, and the phone's order is pushed.
 A first sync, or one whose snapshot is unreadable, sends what has no known age so that it only

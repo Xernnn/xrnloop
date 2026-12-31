@@ -18,6 +18,7 @@
  */
 package org.isoron.uhabits.xrnsync
 
+import android.app.NotificationManager
 import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
@@ -28,11 +29,15 @@ import android.net.Uri
 import android.os.Looper
 import androidx.core.content.edit
 import org.isoron.platform.time.LocalDate
+import org.isoron.platform.time.getToday
 import org.isoron.uhabits.HabitsApplication
 import org.isoron.uhabits.activities.habits.list.ListHabitsActivity
 import org.isoron.uhabits.core.commands.CreateRepetitionCommand
 import org.isoron.uhabits.core.models.Entry
 import org.isoron.uhabits.core.models.Habit
+import org.isoron.uhabits.core.models.HabitType
+import org.isoron.uhabits.core.models.Reminder
+import org.isoron.uhabits.core.models.WeekdayList
 import org.isoron.uhabits.receivers.ReminderReceiver
 import org.isoron.uhabits.xrnrule.XrnruleContract
 import org.json.JSONArray
@@ -227,6 +232,15 @@ class XrnSyncTickTest {
         assertEquals(Entry.YES_MANUAL, walk.originalEntries.get(day).value)
     }
 
+    private fun waitUntil(what: String, met: () -> Boolean) {
+        val end = System.currentTimeMillis() + 10_000
+        while (!met()) {
+            assertTrue(what, System.currentTimeMillis() < end)
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+    }
+
     @Test
     fun aJobThatStartsTheAppIsOneRound() {
         synchronized(lock) { asked.clear() }
@@ -284,5 +298,48 @@ class XrnSyncTickTest {
             app.sendBroadcast(Intent(ReminderReceiver.ACTION_SHOW_REMINDER, Uri.parse("content://org.isoron.uhabits/habit/$id")))
         }
         assertEquals(1, askedUntilQuiet("pull").count { it == "pull" })
+    }
+
+    @Test
+    fun aReminderStaysWhileARuleRaisesAnAmountThatIsNotEnough() {
+        val today = getToday()
+        component.habitList.add(
+            component.modelFactory.buildHabit().apply {
+                uuid = "cards"
+                name = "Cards"
+                type = HabitType.NUMERICAL
+                targetValue = 30.0
+                reminder = Reminder(20, 0, WeekdayList.EVERY_DAY)
+            }
+        )
+        val cards = component.habitList.getByUUID("cards")!!
+        assertTrue(sync.syncBlocking(10_000))
+        val notices = shadowOf(app.getSystemService(NotificationManager::class.java))
+
+        fun fromTheServer(amount: Int, auto: Boolean) {
+            synchronized(lock) {
+                feed += JSONObject().put("habit", "cards").put("date", today.toCSVString()).put("value", amount * 1000)
+                    .put("notes", "").put("mtime", 1L + feed.size).put("seq", feed.size + 1)
+                    .apply { if (auto) put("auto", "cards") }
+            }
+            assertTrue(sync.syncBlocking(10_000))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(amount * 1000, cards.originalEntries.get(today).value)
+        }
+
+        fun ring() {
+            component.notificationTray.show(cards, today, System.currentTimeMillis())
+            waitUntil("no reminder") { notices.size() == 1 }
+        }
+        ring()
+        fromTheServer(12, auto = true)
+        assertEquals("12 of 30: it still asks", 1, notices.size())
+        fromTheServer(30, auto = true)
+        waitUntil("done, and still asking") { notices.size() == 0 }
+
+        fromTheServer(5, auto = false)
+        ring()
+        fromTheServer(6, auto = false)
+        waitUntil("answered in the web app, and still asking") { notices.size() == 0 }
     }
 }

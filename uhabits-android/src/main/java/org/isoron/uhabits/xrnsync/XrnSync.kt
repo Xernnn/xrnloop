@@ -391,6 +391,9 @@ class XrnSync(
         /** Reminders that no longer have anything to ask: answered or deleted elsewhere. */
         val settled = mutableSetOf<Habit>()
 
+        /** Today's amounts a rule of the server's raised, which answer a reminder only once they are enough. */
+        val raised = mutableSetOf<Habit>()
+
         /** Forgets what the push sent, once the pull after it has saved the snapshot for both. */
         var sent: (() -> Unit)? = null
     }
@@ -436,6 +439,7 @@ class XrnSync(
             autoMarks.save()
             // Even if the round failed: the next one won't see these as new, so it's now or never.
             round.touched.forEach { it.recompute() }
+            round.settled += round.raised.filter { it.isCompletedToday() }
             if (round.touched.isNotEmpty() || round.listChanged) {
                 habitList.resort()
                 broughtIn.set(true)
@@ -636,7 +640,7 @@ class XrnSync(
             if (current != remote) {
                 incoming.getOrPut(habit.originalEntries) { mutableListOf() } += Entry(day, remote.value, remote.notes)
                 round.touched += habit
-                if (day == getToday()) round.settled += habit
+                if (day == getToday()) (if (habit.isNumerical && e.has("auto")) round.raised else round.settled) += habit
                 round.applied++
                 before.entries[key] = remote
             } else if (snap.initialized && snap.entries[key]?.mtime != e.getLong("mtime")) {
