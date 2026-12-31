@@ -8,6 +8,7 @@ last-writer-wins store, and the HTTP layer.
     python3 -m unittest server/test_xrnloop_sync.py     (from the repo root)
 """
 import base64
+import collections
 import concurrent.futures
 import datetime
 import hashlib
@@ -19,6 +20,7 @@ import importlib.util
 import io
 import json
 import os
+import random
 import re
 import socket
 import struct
@@ -524,6 +526,125 @@ class AutoTest(unittest.TestCase):
         self.asked.clear()
         srv.auto_round(self.store, rules, fetch, at(4, 15), soon=True)
         self.assertEqual(1, len(self.asked), "a new day starts from nothing")
+
+    def looks(self, rules, hub, first, last, waits, store=None):
+        """Every look auto_loop has between two moments: a full round every two minutes, seven of the cards
+        between. [hub](path, now) answers. Returns {what was asked: how often} and [(when, what was written)]."""
+        asked, wrote = collections.Counter(), []
+        soon = [r for r in rules if r["from"] in srv.AUTO_SOON]
+        for i in range(int((last - first).total_seconds()) // srv.AUTO_SOON_S):
+            now = first + datetime.timedelta(seconds=i * srv.AUTO_SOON_S)
+
+            def fetch(path):
+                asked[path.split("?")[0].rpartition("/")[2]] += 1
+                return hub(path.split("?")[0], now)
+            full = i % (srv.AUTO_EVERY_S // srv.AUTO_SOON_S) == 0
+            lines, problems = srv.auto_round(store or self.store, rules if full else soon, fetch, now, soon=not full, waits=waits)
+            self.assertEqual([], problems)
+            wrote += [(now, line) for line in lines]
+        return asked, wrote
+
+    IDLE_RULES = [{"habit": "scale", "from": "weight"}, {"habit": "plan", "from": "calendar", "hours": 8},
+                  {"habit": "spend", "from": "money"}, {"habit": "pantry", "from": "inventory"},
+                  {"habit": "walk", "from": "steps"}, {"habit": "study", "from": "cards"}]
+
+    def idle(self, target=100.0):
+        self.store.apply({"habits": [{"uuid": "walk", "mtime": 1, "data": {"name": "Steps", "type": 1, "targetValue": 8000.0}},
+                                     {"uuid": "study", "mtime": 1, "data": {"name": "Study", "type": 1, "targetValue": target}}]})
+        return {"/api/v1/health/weight": {"weighings": []}, "/api/v1/calendar": {"events": []},
+                "/api/v1/money/transactions": {"transactions": []}, "/api/v1/inventory": {"items": []},
+                "/api/v1/health/steps": {"buckets": [[self.ms(14, 4), 500]]},
+                "/api/v1/cards/days": {"cards": 52, "days": [{"day": "2026-11-14", "answered": 0, "dueLeft": 60, "newLeft": 0}]}}
+
+    def test_an_idle_hour_asks_only_for_what_can_have_changed(self):
+        # 390 questions an hour, 240 of them for the cards: every rule was asked at every look, whatever its last answer said.
+        answers = self.idle()
+        first = datetime.datetime(2026, 11, 14, 10, 0)
+        asked, _ = self.looks(self.IDLE_RULES, lambda path, now: answers[path], first, first + datetime.timedelta(hours=1), {})
+        self.assertEqual({"weight": 30, "calendar": 10, "transactions": 30, "inventory": 30, "steps": 10, "days": 60}, dict(asked))
+
+    def test_no_cards_at_all_is_not_asked_about_every_15_seconds(self):
+        self.store.apply({"habits": [{"uuid": "cards", "mtime": 1, "data": {"name": "Cards"}}]})
+        for days in ([], [{"day": "2026-11-14", "answered": 0, "dueLeft": 0, "newLeft": 0}]):
+            first = datetime.datetime(2026, 11, 14, 10, 0)
+            asked, wrote = self.looks(self.CARDS, lambda path, now: {"cards": 0, "days": days}, first, first + datetime.timedelta(hours=1), {})
+            self.assertEqual(({"days": 60}, []), (dict(asked), wrote))
+
+    def test_a_tick_comes_at_the_same_look_as_when_every_rule_is_asked_each_time(self):
+        # Days made up at random: events that overlap, and cards answered in sittings, three seconds a card at the
+        # quickest, that xrnlrn sends up to 45 seconds later.
+        total = [0, 0]
+        for seed in range(6):
+            rng = random.Random(seed)
+            day = datetime.datetime(2026, 11, 14, 3, 0)
+            events = []
+            for _ in range(rng.randint(1, 9)):
+                start = day + datetime.timedelta(minutes=rng.randint(-120, 400))
+                events.append({"allDay": False, "start": start.astimezone().isoformat(),
+                               "end": (start + datetime.timedelta(minutes=rng.randint(5, 300))).astimezone().isoformat()})
+            due, sent, at = rng.randint(1, 80), [], day + datetime.timedelta(hours=1, seconds=rng.randint(0, 999))
+            for n in range(due):
+                at += datetime.timedelta(seconds=rng.choice((3, 3, 4, 8)) if rng.random() < .97 else rng.randint(60, 1500))
+                sent.append(at + datetime.timedelta(seconds=45 if n < due - 1 else 5))
+
+            def hub(path, now):
+                answered = sum(s <= now for s in sent)
+                return {"events": events} if path == "/api/v1/calendar" else {"cards": 90, "days": [
+                    {"day": "2026-11-14", "answered": answered, "dueLeft": due - answered, "newLeft": 0}]}
+
+            rules = [{"habit": "plan", "from": "calendar", "hours": rng.randint(1, 5)}, *self.CARDS]
+            ticks = []
+            for i, waits in enumerate((None, {})):
+                store = srv.Store(os.path.join(self.tmp.name, f"{seed}{waits is None}.sqlite"))
+                try:
+                    store.apply({"dayStartHour": 3, "habits": [{"uuid": "plan", "mtime": 1, "data": {"name": "Plan"}},
+                                                               {"uuid": "cards", "mtime": 1, "data": {"name": "Cards"}}]})
+                    asked, wrote = self.looks(rules, hub, day, day + datetime.timedelta(hours=8), waits, store)
+                finally:
+                    store.db.close()
+                ticks.append(wrote)
+                total[i] += sum(asked.values())
+            self.assertEqual(ticks[0], ticks[1], seed)
+            self.assertIn("cards 2026-11-14 yes", [line for _, line in ticks[1]])
+        self.assertLess(total[1], total[0] * 0.6)
+
+    def test_an_event_added_to_a_day_that_was_not_full_ticks_within_six_minutes(self):
+        events = []
+        first = datetime.datetime(2026, 11, 14, 20, 0)
+
+        def hub(path, now):
+            if now >= first + datetime.timedelta(minutes=1) and not events:
+                events.append({"allDay": False, "start": self.at(14, 9), "end": self.at(14, 18)})
+            return {"events": events}
+        _, wrote = self.looks([{"habit": "plan", "from": "calendar"}], hub, first, first + datetime.timedelta(minutes=20), {})
+        self.assertEqual([(first + datetime.timedelta(minutes=6), "calendar 2026-11-14 yes")], wrote)
+
+    def test_a_clock_set_back_and_a_rule_changed_are_asked_at_once(self):
+        answers, waits = self.idle(), {}
+        def asks(rules, now):
+            self.asked.clear()
+            srv.auto_round(self.store, rules, lambda path: self.asked.append(path) or answers[path.split("?")[0]], now, waits=waits)
+            return len(self.asked)
+        rule, noon = {"habit": "plan", "from": "calendar", "hours": 8}, datetime.datetime(2026, 11, 14, 12, 0)
+        self.assertEqual([1, 0, 1, 0, 1], [
+            asks([rule], noon), asks([rule], noon + datetime.timedelta(minutes=2)),
+            asks([rule], noon - datetime.timedelta(minutes=58)), asks([rule], noon - datetime.timedelta(minutes=56)),
+            asks([{**rule, "hours": 6}], noon - datetime.timedelta(minutes=54))])
+
+    def test_a_question_the_hub_could_not_answer_is_asked_again_at_the_next_round(self):
+        for answer in (OSError("down"), {"ready": False}):
+            waits = {}
+            for minutes in (0, 2, 4):
+                self.asked.clear()
+
+                def fetch(path):
+                    self.asked.append(path)
+                    if isinstance(answer, Exception):
+                        raise answer
+                    return answer
+                srv.auto_round(self.store, [{"habit": "plan", "from": "calendar"}], fetch,
+                               self.now + datetime.timedelta(minutes=minutes), waits=waits)
+                self.assertEqual(1, len(self.asked), (answer, minutes))
 
     def test_what_meets_a_days_target_is_what_the_apps_count_as_met(self):
         for target, days, kind, value, met in ((20, 1, 0, 19_999, False), (20, 1, 0, 20_000, True), (70, 7, 0, 10_000, True),

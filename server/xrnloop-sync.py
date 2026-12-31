@@ -98,7 +98,8 @@ store the amount x1000.
 
 Habits that tick themselves (optional). With a file at --auto (default
 ~/.config/xrnloop/auto.json), the server asks a personal hub (xrnhub's read-only /api/v1) every
-two minutes whether a habit's day already shows what the habit stands for, and ticks it:
+two minutes, or once its last answer can have changed (auto_wait), whether a habit's day already
+shows what the habit stands for, and ticks it:
 
     {"user": "alex", "hub": "http://127.0.0.1:5238", "token": "xrnhub_...",
      "rules": [{"habit": "Weigh in", "from": "weight", "missed": "no"},
@@ -191,6 +192,12 @@ AUTO_EVERY_S = 120  # how often the habits that tick themselves are looked at
 AUTO_SOON_S = 15  # and those of AUTO_SOON, until they are ticked, or their amount meets the day's target
 AUTO_SOON = ("cards",)  # finished on purpose, with someone waiting for what the tick opens; cheap to ask
 AUTO_TIMEOUT_S = 20
+# How long a rule's answer is good for, so what can't have changed isn't asked for again (auto_wait). Each is
+# a little under a whole number of rounds, so the round it is meant for isn't missed by a moment.
+AUTO_SLOW_S = 5 * 60  # the hub reads the calendars again this often itself; the watch brings steps about once an hour
+AUTO_CARD_S = 3  # nobody answers cards one after another faster than this,
+AUTO_CARDS_LATE_S = 45  # and xrnlrn's phone app has sent them this long after at the latest
+AUTO_CARDS_MOST_S = 50  # a block may ask for fewer cards than the habit's target: never longer than this
 
 args = None
 logins = None  # the SharedLogin of the users file in use
@@ -1336,15 +1343,13 @@ def auto_weighed(answer, lo, hi, rule, now):
     return any(lo <= m < hi for m in (auto_moment(w.get("at")) for w in answer.get("weighings") or []) if m)
 
 
-def auto_calendar(answer, lo, hi, rule, now):
-    """Whether the day's timed events cover the rule's hours. Events that overlap count once,
-    and one that runs past the day counts up to its edge; whole-day events aren't hours. Only
-    time that has passed counts, so a day planned ahead ticks once it has been lived, unless the
-    rule says "planned": true."""
-    if answer.get("ready") is False:
-        return None  # the hub is still reading the calendar: nothing is known yet
-    if not rule.get("planned"):
-        hi = min(hi, now)
+def auto_calendar_met(answer, lo, hi, rule):
+    """The moment the day's timed events have covered the rule's hours, or None when they don't.
+    Events that overlap count once, and one that runs past the day counts up to its edge;
+    whole-day events aren't hours."""
+    hours = rule.get("hours", 8)
+    if isinstance(hours, bool) or not isinstance(hours, (int, float)) or hours <= 0:
+        raise ValueError("hours must be a number above 0")
     spans = []
     for event in answer.get("events") or []:
         start, end = auto_moment(event.get("start")), auto_moment(event.get("end"))
@@ -1353,16 +1358,24 @@ def auto_calendar(answer, lo, hi, rule, now):
         start, end = max(start, lo), min(end, hi)
         if start < end:
             spans.append((start, end))
-    covered, upto = timedelta(), None
+    left, upto = timedelta(hours=hours), lo
     for start, end in sorted(spans):
-        if upto is None or start > upto:
-            covered, upto = covered + (end - start), end
-        elif end > upto:
-            covered, upto = covered + (end - upto), end
-    hours = rule.get("hours", 8)
-    if isinstance(hours, bool) or not isinstance(hours, (int, float)) or hours <= 0:
-        raise ValueError("hours must be a number above 0")
-    return covered >= timedelta(hours=hours)
+        start = max(start, upto)
+        if start >= end:
+            continue
+        if end - start >= left:
+            return start + left
+        left, upto = left - (end - start), end
+    return None
+
+
+def auto_calendar(answer, lo, hi, rule, now):
+    """Whether the day's timed events cover the rule's hours. Only time that has passed counts, so
+    a day planned ahead ticks once it has been lived, unless the rule says "planned": true."""
+    if answer.get("ready") is False:
+        return None  # the hub is still reading the calendar: nothing is known yet
+    met = auto_calendar_met(answer, lo, hi, rule)
+    return met is not None and (bool(rule.get("planned")) or met <= now)
 
 
 def auto_spent(answer, lo, hi, rule, now):
@@ -1508,14 +1521,54 @@ def auto_habit(habits, wanted, kind=YES_NO):
     return named[0] if named else None
 
 
+def auto_target(habit):
+    """A number habit's target for one day, ×1000 as amounts are stored, as the phone and the web app
+    have it: a target of 70 a week is 10 a day."""
+    return habit.get("targetValue", 0) / habit.get("freqDen", 1) * 1000
+
+
 def auto_met(habit, value):
-    """Whether an amount, as stored (×1000), meets the number habit's target for one day, as the phone and
-    the web app have it: a target of 70 a week is 10 a day."""
-    target = habit.get("targetValue", 0) / habit.get("freqDen", 1) * 1000
+    """Whether an amount, as stored (×1000), meets the number habit's target for one day."""
+    target = auto_target(habit)
     return value <= target if habit.get("targetType", AT_LEAST) == AT_MOST else value >= target
 
 
-def auto_round(store, rules, fetch, now, soon=False):
+def auto_short_of(habit, value):
+    """How much an amount, as stored (×1000), is short of the day's target, in the habit's own unit; None
+    when nothing is to be reached: a target of at most so much, or one that is met."""
+    if habit.get("targetType", AT_LEAST) == AT_MOST or auto_met(habit, value):
+        return None
+    return (auto_target(habit) - value) / 1000
+
+
+def auto_wait(rule, answer, lo, hi, now, cards=None):
+    """For how many seconds the hub can't have anything for [rule] that its [answer] of [now] hasn't:
+    asking sooner costs both servers and ticks nothing earlier. 0 for what is done at one stroke and
+    sent at once (a weighing, a transaction, a change to the inventory): any moment may bring it.
+
+    The calendar's hours fill as time passes, so the moment they are full is known from the events,
+    and only an event added or moved can change it. [cards]: how many are left until the habit is
+    met, None when that isn't known."""
+    source = rule["from"]
+    if source == "steps":
+        return AUTO_SLOW_S
+    if source == "calendar":
+        met = None if rule.get("planned") else auto_calendar_met(answer, lo, hi, rule)
+        return AUTO_SLOW_S if met is None else min(max((met - now).total_seconds(), 0), AUTO_SLOW_S)
+    if source == "cards":
+        return AUTO_CARDS_MOST_S if cards is None else min(max(cards * AUTO_CARD_S - AUTO_CARDS_LATE_S, 0), AUTO_CARDS_MOST_S)
+    return 0
+
+
+def auto_cards_left(answer, lo):
+    """The cards left of the habit day, over the decks that count, or None when there are no cards at all or the
+    hub has no line for the day."""
+    if not answer.get("cards"):
+        return None
+    return next((d["dueLeft"] + d["newLeft"] for d in answer.get("days") or [] if d.get("day") == lo.date().isoformat()), None)
+
+
+def auto_round(store, rules, fetch, now, soon=False, waits=None):
     """One look at every rule: ticks today where it already shows what its habit stands for, and
     fills number habits (steps, cards) with today's amount.
 
@@ -1545,6 +1598,9 @@ def auto_round(store, rules, fetch, now, soon=False):
     the others. Nor does it ask for a number habit whose amount already meets the day's target:
     what waited for it is open, and the next full round is soon enough for the rest of the day.
 
+    [waits] is kept by the caller from one round to the next: a rule whose answer can't have changed
+    yet isn't asked for again (auto_wait). A day's closing always asks.
+
     A source is asked once per day looked at, and only when a rule still has that day to settle.
     A write names the version it read (baseSeq), so a change that came in between wins. Returns
     what it wrote, and the problems it met, as text lines."""
@@ -1555,6 +1611,16 @@ def auto_round(store, rules, fetch, now, soon=False):
     closing = not soon and closed is not None and closed < ended.toordinal()
     habits = store.habits()
     answers, wrote, problems, settled = {}, [], [], True
+    waits = {} if waits is None else waits  # (habit, its rule) -> (the day, asked at, not again before)
+
+    def waiting(uuid, rule, day):
+        # A clock set back to before it was asked says nothing about how long ago that was.
+        of, asked_at, until = waits.get((uuid, json.dumps(rule, sort_keys=True)), (None, now, now))
+        return of == day and asked_at <= now < until
+
+    def wait(uuid, rule, day, answer, cards=None):
+        seconds = auto_wait(rule, answer, *auto_window(day, start_hour), now.astimezone(), cards)
+        waits[uuid, json.dumps(rule, sort_keys=True)] = day, now, now + timedelta(seconds=seconds)
 
     def hub(path, ranged, day):
         asked = path + (f"?from={day.isoformat()}&to={(day + timedelta(days=1)).isoformat()}" if ranged else "")
@@ -1592,11 +1658,16 @@ def auto_round(store, rules, fetch, now, soon=False):
                     continue
                 if stored and store.rule_overruled(yes_uuid, day.isoformat(), rule["from"]):
                     continue
+                if not over and waiting(yes_uuid, rule, day):
+                    continue
                 asked = hub(path, ranged, day)
                 met = None
                 if isinstance(answers[asked], dict):
                     try:
                         met = test(answers[asked], *auto_window(day, start_hour), rule, now.astimezone())
+                        if met is False and not over:
+                            left = auto_cards_left(answers[asked], auto_window(day, start_hour)[0]) if rule["from"] == "cards" else None
+                            wait(yes_uuid, rule, day, answers[asked], left)
                     except (ValueError, TypeError, AttributeError, LookupError) as e:
                         problems.append(f"{rule.get('from')}: {e}")
                 if met is None:
@@ -1630,6 +1701,8 @@ def auto_round(store, rules, fetch, now, soon=False):
                 continue
             if soon and stored and auto_met(habits[num_uuid], stored["value"]):
                 continue
+            if waiting(num_uuid, rule, day):
+                continue
             asked = hub(path, ranged, day)
             amount = None
             if isinstance(answers[asked], dict):
@@ -1639,6 +1712,7 @@ def auto_round(store, rules, fetch, now, soon=False):
                     problems.append(f"{rule.get('from')}: {e}")
             if amount is None:
                 continue
+            wait(num_uuid, rule, day, answers[asked], auto_short_of(habits[num_uuid], amount))
             # Raise only: never lower what this rule already wrote.
             if stored and stored["value"] >= amount:
                 continue
@@ -1684,7 +1758,7 @@ def auto_fetch(config):
 def auto_loop(path):
     """Runs auto_round every AUTO_EVERY_S while the rules file is there. The log gets what was
     ticked, and a problem once, when it begins and when it ends, not every two minutes."""
-    said = None
+    said, waits = None, {}
     while True:
         try:
             config = auto_config(path)
@@ -1693,7 +1767,8 @@ def auto_loop(path):
             elif not os.path.exists(os.path.join(args.data, "users", config["user"], "loop.sqlite")):
                 problems = [f"no habits kept for \"{config['user']}\""]
             else:
-                wrote, problems = auto_round(store_for(config["user"]), config["rules"], auto_fetch(config), datetime.now())
+                wrote, problems = auto_round(store_for(config["user"]), config["rules"], auto_fetch(config), datetime.now(),
+                                             waits=waits)
                 for line in wrote:
                     sys.stderr.write(f"auto: {line}\n")
         except Exception as e:  # nothing here may end the thread
@@ -1706,17 +1781,18 @@ def auto_loop(path):
         while (left := until - time.monotonic()) > 0:
             time.sleep(min(left, AUTO_SOON_S))
             if until - time.monotonic() > 1:
-                auto_soon(path)
+                auto_soon(path, waits)
 
 
-def auto_soon(path):
+def auto_soon(path, waits=None):
     """A round between the full ones, of the rules someone is waiting on. A problem is left for the next full one to say."""
     try:
         config = auto_config(path)
         rules = [r for r in config["rules"] if r.get("from") in AUTO_SOON] if config else []
         if not rules or not os.path.exists(os.path.join(args.data, "users", config["user"], "loop.sqlite")):
             return
-        for line in auto_round(store_for(config["user"]), rules, auto_fetch(config), datetime.now(), soon=True)[0]:
+        for line in auto_round(store_for(config["user"]), rules, auto_fetch(config), datetime.now(), soon=True,
+                               waits=waits)[0]:
             sys.stderr.write(f"auto: {line}\n")
     except Exception:  # nothing here may end the thread
         pass
