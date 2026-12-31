@@ -44,7 +44,11 @@ class XrnSyncJob : JobService() {
         val sync = XrnSync.instance ?: return false
         if (!sync.settings.isConfigured) return false
         Thread({
-            val ok = if (params.jobId == PUSH_JOB_ID) sync.sendBlocking(TIMEOUT_MS) else sync.syncBlocking(TIMEOUT_MS)
+            val ok = if (params.jobId == PUSH_JOB_ID) {
+                sync.sendBlocking(TIMEOUT_MS)
+            } else {
+                sync.syncBlocking(TIMEOUT_MS) { sync.agreedWithin(RECENT_MS) }
+            }
             jobFinished(params, !ok)
         }, "xrnsync-job").start()
         return true
@@ -57,6 +61,9 @@ class XrnSyncJob : JobService() {
         private const val PUSH_JOB_ID = JOB_ID + 1
         private const val PERIOD_MS = 30 * 60 * 1000L
         private const val TIMEOUT_MS = 60_000L
+
+        /** xrnrule asks for a round every half hour as well: this one is left out when that has only just been. */
+        private const val RECENT_MS = 10 * 60 * 1000L
 
         /** After the in-app sync's own wait, so that one usually gets there first. */
         private const val PUSH_DELAY_MS = 5_000L

@@ -50,7 +50,7 @@ class XrnruleProvider : ContentProvider() {
         val configured = sync?.settings?.isConfigured == true
         return Bundle().apply {
             putBoolean(XrnruleContract.KEY_CONFIGURED, configured)
-            putBoolean(XrnruleContract.KEY_SYNCED, configured && sync!!.syncBlocking(SYNC_TIMEOUT_MS))
+            putBoolean(XrnruleContract.KEY_SYNCED, configured && sync!!.syncForXrnrule(SYNC_TIMEOUT_MS))
         }
     }
 

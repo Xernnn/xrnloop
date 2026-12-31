@@ -56,6 +56,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -115,6 +116,13 @@ class XrnSync(
     @Volatile
     private var feedSeq = -1L
 
+    /** When the last round began, by the clock since boot, if it worked; null after one that didn't. */
+    @Volatile
+    private var agreedAt: Long? = null
+
+    /** A round brought something in, and xrnrule, told of it as of any change, hasn't asked for one yet. */
+    private val broughtIn = AtomicBoolean()
+
     // The long-poll's backoff after a failure: see waitForChange and pollBackoffMs.
     @Volatile
     private var pollFailures = 0
@@ -158,7 +166,8 @@ class XrnSync(
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
             override fun onActivityDestroyed(activity: Activity) = Unit
         })
-        requestSync(START_DELAY_MS)
+        // Not after the round of the job, the reminder or xrnrule's request that started this process.
+        requestSync(START_DELAY_MS) { agreedWithin(Long.MAX_VALUE) }
         if (settings.isConfigured) XrnSyncJob.schedule(appContext)
     }
 
@@ -169,8 +178,10 @@ class XrnSync(
         if (command is DeleteHabitsCommand) edits.noteDeleted(command.selected.mapNotNull { it.uuid }, now)
         if (!settings.isConfigured) return
         // When it was made, for its stamp: it may only get out hours from now.
-        edits.noteChanged(XrnSyncEdits.changedBy(command, habitList), now)
-        requestSync(DEBOUNCE_MS)
+        val keys = XrnSyncEdits.changedBy(command, habitList)
+        edits.noteChanged(keys, now)
+        // xrnrule hears of it too and asks for a round at once, which then has sent it.
+        requestSync(DEBOUNCE_MS) { keys.isNotEmpty() && agreedWithin(JUST_NOW_MS) }
         // In case Android ends this process before then (it does, right after the app is left).
         XrnSyncJob.schedulePush(appContext)
     }
@@ -257,17 +268,37 @@ class XrnSync(
         return screensOpen > 0
     }
 
-    /** Syncs after [delayMs], replacing a sync already waiting (so a burst of ticks is one round). */
+    /**
+     * Syncs after [delayMs], replacing a sync already waiting (so a burst of ticks is one round), if
+     * there still is a need by then ([done]).
+     */
     @Synchronized
-    fun requestSync(delayMs: Long) {
+    fun requestSync(delayMs: Long, done: () -> Boolean = { false }) {
         if (!settings.isConfigured) return
         pending?.cancel(false)
-        pending = executor.schedule({ runSync() }, delayMs, TimeUnit.MILLISECONDS)
+        pending = executor.schedule({ if (!done()) runSync() }, delayMs, TimeUnit.MILLISECONDS)
+    }
+
+    private fun nothingToSend() = edits.changes().isEmpty() && edits.deletedHere().isEmpty()
+
+    /**
+     * Whether the last round worked and began in the last [ms], and nothing was changed here since:
+     * what else asks for one meanwhile has nothing to gain from it.
+     */
+    fun agreedWithin(ms: Long): Boolean =
+        agreedAt?.let { SystemClock.elapsedRealtime() - it < ms } == true && nothingToSend()
+
+    /**
+     * The round xrnrule asks for. It asks after every change here, so also after one that a round
+     * has just brought in: that one time there is no need of another.
+     */
+    fun syncForXrnrule(timeoutMs: Long): Boolean {
+        val heard = broughtIn.getAndSet(false)
+        return syncBlocking(timeoutMs) { heard && agreedWithin(JUST_NOW_MS) }
     }
 
     /** Sends what was changed here, as [syncBlocking] does; true at once if nothing is left to send. */
-    fun sendBlocking(timeoutMs: Long): Boolean =
-        syncBlocking(timeoutMs) { edits.changes().isEmpty() && edits.deletedHere().isEmpty() }
+    fun sendBlocking(timeoutMs: Long): Boolean = syncBlocking(timeoutMs, ::nothingToSend)
 
     /**
      * Syncs now and waits up to [timeoutMs]; true if it finished and worked, or if there was no
@@ -319,9 +350,12 @@ class XrnSync(
     private fun runSync(): Boolean {
         // An import is under way: endImport syncs once it's over.
         if (imports.get() > 0) return false
+        val began = SystemClock.elapsedRealtime()
+        agreedAt = null
         return try {
             val summary = sync()
             settings.recordAttempt(true, summary)
+            agreedAt = began
             true
         } catch (e: Exception) {
             Log.w(TAG, "sync failed", e)
@@ -404,6 +438,7 @@ class XrnSync(
             round.touched.forEach { it.recompute() }
             if (round.touched.isNotEmpty() || round.listChanged) {
                 habitList.resort()
+                broughtIn.set(true)
                 main.post {
                     round.settled.forEach(notificationTray::cancel)
                     commandRunner.notifyListeners(SyncedFromServer)
@@ -654,7 +689,8 @@ class XrnSync(
             if (sync == null || !sync.settings.isConfigured) return show()
             val pending = receiver.goAsync()
             Thread({
-                sync.syncBlocking(REMINDER_SYNC_MS)
+                // Those of one minute ring together: one round is enough for them all.
+                sync.syncBlocking(REMINDER_SYNC_MS) { sync.agreedWithin(TOGETHER_MS) }
                 sync.main.post {
                     try {
                         // Deleted by that sync: the object we were handed doesn't know.
@@ -668,8 +704,12 @@ class XrnSync(
             }, "xrnsync-reminder").start()
         }
 
+        /** What [agreedWithin] takes for a round that has only just been. */
+        private const val JUST_NOW_MS = 30_000L
+
         private const val TAG = "XrnSync"
         private const val REMINDER_SYNC_MS = 8_000L
+        private const val TOGETHER_MS = 10_000L
         private const val DEBOUNCE_MS = 3_000L
         private const val START_DELAY_MS = 2_000L
         private const val RESUME_THROTTLE_MS = 15_000L

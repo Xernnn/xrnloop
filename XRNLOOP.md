@@ -253,7 +253,11 @@ that needs a network, so widgets and the list catch up with the web app), and ri
 reminder shows (`XrnSync.beforeReminder`, up to 8 s), so a habit ticked in the web app doesn't
 ring. While one of the app's screens is open, a long-poll (`XrnSync.waitForChange`) brings in
 ticks from the web app as they happen. A tick made here answers that poll too, and is not read
-again: one tick is one push, one read of the feed and one write of the snapshot. After a failed poll it stays away from the server
+again: one tick is one push, one read of the feed and one write of the snapshot. A round that would
+only repeat the last is left out (`XrnSync.agreedWithin`): the one 3 s after a tick that xrnrule's
+request has already sent, xrnrule's own after a change a round brought in, the one at the start of
+a process that a job or a reminder started, the half-hourly one within 10 minutes of another, and
+all but one for reminders that ring together. After a failed poll it stays away from the server
 (2026-11-03): 15 s doubling to 5 minutes when the server can't be reached, 15 minutes after a
 429, and 30 minutes after a wrong password, cut short as soon as the sync settings change. It
 used to retry only after failures quicker than 2 s, and the server holds a wrong-password answer
