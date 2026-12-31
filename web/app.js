@@ -2091,7 +2091,8 @@ function historyCard(habit, sm, today) {
         stroke: day === today ? "var(--text)" : "none", "stroke-width": day === today ? 1.5 : 0,
       }, s("title", {}, label));
       dayGesture(rect, habit, date);
-      parts.push(rect, s("text", { class: "dn", x: x + cell / 2, y: y + cell / 2 + 3, "text-anchor": "middle", fill: ink }, L.dayDate(day).getUTCDate()));
+      // As a style: style.css gives the card's words a fill, which wins over a fill="" attribute.
+      parts.push(rect, s("text", { class: "dn", x: x + cell / 2, y: y + cell / 2 + 3, "text-anchor": "middle", style: { fill: ink } }, L.dayDate(day).getUTCDate()));
     }
   }
   const dayLabels = ["Mon", "", "Wed", "", "Fri", "", "Sun"].map((t, d) => t && s("text", { x: 0, y: top + d * (cell + gap) + 13 }, t));
