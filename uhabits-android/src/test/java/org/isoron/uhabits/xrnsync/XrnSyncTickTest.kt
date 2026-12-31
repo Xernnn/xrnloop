@@ -18,18 +18,28 @@
  */
 package org.isoron.uhabits.xrnsync
 
+import android.app.NotificationManager
+import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
 import android.os.Looper
 import androidx.core.content.edit
 import org.isoron.platform.time.LocalDate
+import org.isoron.platform.time.getToday
 import org.isoron.uhabits.HabitsApplication
 import org.isoron.uhabits.activities.habits.list.ListHabitsActivity
 import org.isoron.uhabits.core.commands.CreateRepetitionCommand
 import org.isoron.uhabits.core.models.Entry
 import org.isoron.uhabits.core.models.Habit
+import org.isoron.uhabits.core.models.HabitType
+import org.isoron.uhabits.core.models.Reminder
+import org.isoron.uhabits.core.models.WeekdayList
+import org.isoron.uhabits.receivers.ReminderReceiver
+import org.isoron.uhabits.xrnrule.XrnruleContract
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -45,7 +55,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowSystemClock
 import org.robolectric.util.ReflectionHelpers
+import java.time.Duration
 
 /** xrnloop: what one tick costs, in the whole app against a made-up server that keeps a feed. */
 @RunWith(RobolectricTestRunner::class)
@@ -153,8 +165,9 @@ class XrnSyncTickTest {
     }
 
     /** Runs the job a change leaves with Android, as Android does some seconds later. */
-    private fun runTheJobOfAChange() {
-        val job = jobOfAChange()!!
+    private fun runTheJobOfAChange() = run(jobOfAChange()!!)
+
+    private fun run(job: JobInfo) {
         val service = Robolectric.buildService(XrnSyncJob::class.java).create().get().apply { onBind(Intent()) }
         val params = Shadow.newInstanceOf(JobParameters::class.java)
         ReflectionHelpers.setField(params, "jobId", job.id)
@@ -217,5 +230,116 @@ class XrnSyncTickTest {
         assertEquals("the first, the next, and none once that is saved", 2, sent.size)
         assertEquals(1, sent.map { it.getLong("mtime") to it.getInt("value") }.toSet().size)
         assertEquals(Entry.YES_MANUAL, walk.originalEntries.get(day).value)
+    }
+
+    private fun waitUntil(what: String, met: () -> Boolean) {
+        val end = System.currentTimeMillis() + 10_000
+        while (!met()) {
+            assertTrue(what, System.currentTimeMillis() < end)
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+    }
+
+    @Test
+    fun aJobThatStartsTheAppIsOneRound() {
+        synchronized(lock) { asked.clear() }
+        // The app as its process starts: its own round is due two seconds later.
+        XrnSync(app, component.habitList, component.modelFactory, component.commandRunner, component.preferences, component.notificationTray)
+            .start(app)
+        run(app.getSystemService(JobScheduler::class.java).allPendingJobs.single { it.isPeriodic })
+        Thread.sleep(2_500)
+        assertEquals(listOf("pull"), askedUntilQuiet("pull"))
+    }
+
+    @Test
+    fun theRoundXrnruleAsksForAfterATickIsTheOnlyOne() {
+        askedUntilQuiet()
+        shadowOf(app).grantPermissions(XrnruleContract.PERMISSION)
+        tick(Entry.YES_MANUAL)
+        xrnruleAsks()
+        Thread.sleep(3_000) // the app's own round, 3 s after the tick
+        assertEquals(listOf("push", "pull"), askedUntilQuiet("push"))
+    }
+
+    private fun xrnruleAsks() {
+        val answer = app.contentResolver.call(Uri.parse("content://${app.packageName}.provider"), XrnruleContract.METHOD_SYNC, null, null)!!
+        assertTrue(answer.getBoolean(XrnruleContract.KEY_SYNCED))
+    }
+
+    @Test
+    fun xrnruleHearingOfWhatARoundBroughtInNeedsNoOtherButAskedAgainGetsOne() {
+        shadowOf(app).grantPermissions(XrnruleContract.PERMISSION)
+        askedUntilQuiet()
+        synchronized(lock) {
+            feed += JSONObject().put("habit", "walk").put("date", day.toCSVString()).put("value", Entry.YES_MANUAL)
+                .put("notes", "").put("mtime", 1L).put("seq", 1)
+        }
+        assertTrue(sync.syncBlocking(10_000))
+        shadowOf(Looper.getMainLooper()).idle()
+        xrnruleAsks()
+        assertEquals(listOf("pull"), askedUntilQuiet("pull"))
+        xrnruleAsks() // someone looks whether the laptop's tick is here yet
+        assertEquals(listOf("pull"), askedUntilQuiet("pull"))
+    }
+
+    @Test
+    fun theRemindersOfOneMinuteShareARound() {
+        askedUntilQuiet()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11)) // the round of the test's own start is no longer news
+        val ids = (1..3).map { n ->
+            component.habitList.add(component.modelFactory.buildHabit().apply { name = "Habit $n" })
+            component.habitList.last().id
+        }
+        // Robolectric hands nothing to a receiver that only the manifest names.
+        val ringing = IntentFilter(ReminderReceiver.ACTION_SHOW_REMINDER).apply { addDataScheme("content") }
+        app.registerReceiver(ReminderReceiver(), ringing, Context.RECEIVER_NOT_EXPORTED)
+        for (id in ids) {
+            app.sendBroadcast(Intent(ReminderReceiver.ACTION_SHOW_REMINDER, Uri.parse("content://org.isoron.uhabits/habit/$id")))
+        }
+        assertEquals(1, askedUntilQuiet("pull").count { it == "pull" })
+    }
+
+    @Test
+    fun aReminderStaysWhileARuleRaisesAnAmountThatIsNotEnough() {
+        val today = getToday()
+        component.habitList.add(
+            component.modelFactory.buildHabit().apply {
+                uuid = "cards"
+                name = "Cards"
+                type = HabitType.NUMERICAL
+                targetValue = 30.0
+                reminder = Reminder(20, 0, WeekdayList.EVERY_DAY)
+            }
+        )
+        val cards = component.habitList.getByUUID("cards")!!
+        assertTrue(sync.syncBlocking(10_000))
+        val notices = shadowOf(app.getSystemService(NotificationManager::class.java))
+
+        fun fromTheServer(amount: Int, auto: Boolean) {
+            synchronized(lock) {
+                feed += JSONObject().put("habit", "cards").put("date", today.toCSVString()).put("value", amount * 1000)
+                    .put("notes", "").put("mtime", 1L + feed.size).put("seq", feed.size + 1)
+                    .apply { if (auto) put("auto", "cards") }
+            }
+            assertTrue(sync.syncBlocking(10_000))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(amount * 1000, cards.originalEntries.get(today).value)
+        }
+
+        fun ring() {
+            component.notificationTray.show(cards, today, System.currentTimeMillis())
+            waitUntil("no reminder") { notices.size() == 1 }
+        }
+        ring()
+        fromTheServer(12, auto = true)
+        assertEquals("12 of 30: it still asks", 1, notices.size())
+        fromTheServer(30, auto = true)
+        waitUntil("done, and still asking") { notices.size() == 0 }
+
+        fromTheServer(5, auto = false)
+        ring()
+        fromTheServer(6, auto = false)
+        waitUntil("answered in the web app, and still asking") { notices.size() == 0 }
     }
 }

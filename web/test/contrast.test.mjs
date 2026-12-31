@@ -3,8 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import "./dom.mjs";
+import { fresh, made } from "./dom.mjs";
 import { openApp } from "./app.mjs";
+import * as L from "../loop.js";
 
 const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
 /** A theme's colours as style.css has them, by name. */
@@ -52,4 +53,15 @@ test("so can the page's own words and buttons", () => {
     for (const ink of ["accent", "blocked", "earned"]) readable(t[ink], t.surface, `${name}, ${ink}`);
     readable(t["on-accent"], t.accent, `${name}, New`);
   }
+});
+
+test("the number on a day of a habit's calendar takes the ink for what is under it", async () => {
+  const read = { uuid: "read", data: { name: "Read", type: 0, freqNum: 1, freqDen: 1, color: 0 } };
+  const { app, habit } = await openApp([read], [{ habit: "read", date: L.dayStr(L.todayNum()), value: L.YES_MANUAL, notes: "" }]);
+  fresh();
+  app.habitView(habit("read"));
+  // As a style, which style.css's own fill for the card's words can't win over.
+  const inks = made.filter((n) => n.tagName === "text" && n.class === "dn").map((n) => n.style.fill);
+  assert.ok(inks.length > 200);
+  assert.deepEqual(inks.filter((ink) => ink !== "var(--muted)"), [app.habitColors(habit("read"))["--on-c"]]);
 });

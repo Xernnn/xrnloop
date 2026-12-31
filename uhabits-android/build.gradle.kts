@@ -60,8 +60,8 @@ android {
     }
 
     defaultConfig {
-        versionCode = 21102
-        versionName = "2.11.2"
+        versionCode = 21200
+        versionName = "2.12.0"
         minSdk = 28
         targetSdk = 36
         // xrnloop: its own app id so it installs next to the store Loop (XRNLOOP.md).
