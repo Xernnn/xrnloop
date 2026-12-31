@@ -1260,11 +1260,13 @@ class HttpTest(unittest.TestCase):
         # The laptop's daemon gives up on a long-poll after 65 s. When its tailnet path stalls, the
         # request reaches here late, and the answer, 50 s on, met the socket Funnel had closed by
         # then: a BrokenPipeError traceback in the log, 288 of them in two weeks.
+        self.assertLessEqual(srv.GONE_CHECK_S, 10)  # a caller gone holds its thread no longer than this
         login = base64.b64encode(b"alex:secret")
         started = time.monotonic()
-        log = self.logged_after(
-            b"GET /api/changes?since=1000000000&wait=30 HTTP/1.1\r\nHost: x\r\nAuthorization: Basic " + login + b"\r\n\r\n",
-            lambda s: s.close())
+        with unittest.mock.patch.object(srv, "GONE_CHECK_S", 1):
+            log = self.logged_after(
+                b"GET /api/changes?since=1000000000&wait=30 HTTP/1.1\r\nHost: x\r\nAuthorization: Basic " + login + b"\r\n\r\n",
+                lambda s: s.close())
         self.assertIn("caller left a long-poll", log)
         self.assertNotIn("Traceback", log)
         self.assertLess(time.monotonic() - started, 10)  # not held the 30 s it asked for

@@ -167,7 +167,7 @@ MAX_BODY = 32 * 1024 * 1024
 # here caught, and str() of a value that deep is as costly as it is long.
 MAX_DEPTH = 64
 MAX_WAIT_S = 55
-GONE_CHECK_S = 1  # how often a long-poll looks whether its caller is still there
+GONE_CHECK_S = 5  # how often a long-poll looks whether its caller is still there: each look wakes the server
 PAGE_ROWS = 5000
 PREFIX = "/xrnloop"
 SERVICE = "xrnloop"  # what device-tokens.json calls this server
